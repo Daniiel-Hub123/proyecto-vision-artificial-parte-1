@@ -1,11 +1,15 @@
-#include <chrono>  // Unidad 2 - Ejemplo 9: medicion de tiempo
-#include <fstream> // Unidad 1 - Ejemplo 1 y Unidad 2 - Ejemplo 5: exportar CSV
+#include <chrono> // Medicion de tiempo
+#include <cstdlib>
+#include <fstream> //Exportar CSV
 #include <iostream>
 #include <opencv2/core.hpp>
 #include <opencv2/core/ocl.hpp>
 #include <opencv2/highgui.hpp>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/videoio.hpp>
+#ifdef VISION_CON_VIZ
+#include <opencv2/viz.hpp>
+#endif
 #include <string>
 
 // #Generado con IA: lectura de memoria RAM del proceso en Windows
@@ -14,11 +18,17 @@
 #define WIN32_LEAN_AND_MEAN
 #endif
 #include <windows.h>
+
+// psapi.h usa tipos definidos en windows.h.
 #include <psapi.h>
 #endif
 
 using namespace std;
 using namespace cv;
+
+#ifdef VISION_VIZ_EVENTOS_WINDOWS
+void prepararEventosViz();
+#endif
 
 // #Generado con IA: obtiene la memoria RAM usada por el programa en MB
 double obtenerRamMB() {
@@ -129,7 +139,8 @@ int main(int argc, char *argv[]) {
   ocl::setUseOpenCL(false);
   bool modoOpenCL = false;
 
-  // 0 identifica la camara predeterminada; si se pasa ruta por argumento usa video.
+  // 0 identifica la camara predeterminada; si se pasa ruta por argumento usa
+  // video.
   VideoCapture video;
   if (argc > 1) {
     video.open(argv[1]);
@@ -148,6 +159,23 @@ int main(int argc, char *argv[]) {
   UMat bordesSobelCL, bordesMorfCL, realzadaCL;
   Mat lienzo, vistaBgr;
   int resultado = 0;
+
+#ifdef VISION_CON_VIZ
+#ifdef _WIN32
+  // Usa la ventana interactiva nativa de Windows si no hay otra configurada.
+  if (getenv("VTK_DEFAULT_OPENGL_WINDOW") == nullptr)
+    _putenv_s("VTK_DEFAULT_OPENGL_WINDOW", "vtkWin32OpenGLRenderWindow");
+#endif
+#ifdef VISION_VIZ_EVENTOS_WINDOWS
+  prepararEventosViz();
+#endif
+  viz::Viz3d escena("Termico 3D");
+  escena.setWindowSize(Size(720, 540));
+  escena.setBackgroundColor(viz::Color::black());
+  Mat imagenInicial = Mat::zeros(2, 2, CV_8UC3);
+  viz::WImage3D plano(imagenInicial, Size2d(1.0, 1.0));
+  Size tamanoTextura;
+#endif
 
   namedWindow("Lienzo", WINDOW_NORMAL);
 
@@ -186,7 +214,7 @@ int main(int argc, char *argv[]) {
     int nivelRealce = getTrackbarPos("Fuerza del realce", "Lienzo");
     float fuerzaRealce = nivelRealce / 32.0f; // El nivel 4 da 0.125.
 
-    // Unidad 2 - Ejemplo 9 y Guia pag. 5: medir solo procesamiento (sin captura ni UI)
+    // Medir solo procesamiento
     auto inicio = chrono::high_resolution_clock::now();
 
     if (modoOpenCL) {
@@ -208,7 +236,8 @@ int main(int argc, char *argv[]) {
     Mat termico = aplicarTermico(realzada, bordesMorf, umbralBorde);
 
     if (modoOpenCL) {
-      ocl::finish(); // #Generado con IA: asegura fin de tareas GPU antes de parar reloj
+      ocl::finish(); // #Generado con IA: asegura fin de tareas GPU antes de
+                     // parar reloj
     }
     auto fin = chrono::high_resolution_clock::now();
     double ms = chrono::duration<double, milli>(fin - inicio).count();
@@ -229,14 +258,16 @@ int main(int argc, char *argv[]) {
     cvtColor(ecualizada, vistaBgr, COLOR_GRAY2BGR);
     vistaBgr.copyTo(lienzo(Rect(margen + 2 * ancho, 0, ancho, alto)));
 
-    // Segunda fila: Gaussiano, Sobel, morfologia y termico.
+    // Segunda fila: pasos intermedios y salida.
     cvtColor(suavizada, vistaBgr, COLOR_GRAY2BGR);
     vistaBgr.copyTo(lienzo(Rect(0, alto, ancho, alto)));
     cvtColor(bordesSobel, vistaBgr, COLOR_GRAY2BGR);
     vistaBgr.copyTo(lienzo(Rect(ancho, alto, ancho, alto)));
     cvtColor(bordesMorf, vistaBgr, COLOR_GRAY2BGR);
     vistaBgr.copyTo(lienzo(Rect(2 * ancho, alto, ancho, alto)));
+#ifndef VISION_CON_VIZ
     termico.copyTo(lienzo(Rect(3 * ancho, alto, ancho, alto)));
+#endif
 
     Scalar verde(0, 255, 0);
     putText(lienzo, "Original", Point(margen + 10, 30), FONT_HERSHEY_SIMPLEX,
@@ -251,9 +282,13 @@ int main(int argc, char *argv[]) {
             FONT_HERSHEY_SIMPLEX, 0.7, verde, 2);
     putText(lienzo, "4. Morfologia (Grosor)", Point(2 * ancho + 10, alto + 30),
             FONT_HERSHEY_SIMPLEX, 0.7, verde, 2);
+#ifdef VISION_CON_VIZ
+    string rotuloTermico = "5. Termico: ventana 3D";
+#else
     string rotuloTermico = "5. Termico - CPU (Mat)";
     if (modoOpenCL)
       rotuloTermico = "5. Termico - OpenCL (UMat)";
+#endif
     putText(lienzo, rotuloTermico, Point(3 * ancho + 10, alto + 30),
             FONT_HERSHEY_SIMPLEX, 0.7, verde, 2);
 
@@ -274,6 +309,25 @@ int main(int argc, char *argv[]) {
 
     imshow("Lienzo", lienzo);
 
+#ifdef VISION_CON_VIZ
+    if (!tamanoTextura.empty() && escena.wasStopped())
+      break;
+
+    if (termico.size() != tamanoTextura) {
+      // El plano conserva la proporcion del video.
+      double proporcion = static_cast<double>(ancho) / alto;
+      plano = viz::WImage3D(termico, Size2d(proporcion, 1.0));
+      escena.showWidget("Termico", plano);
+      escena.resetCamera();
+      tamanoTextura = termico.size();
+    } else {
+      plano.setImage(termico);
+    }
+    escena.spinOnce(1, true);
+    if (escena.wasStopped())
+      break;
+#endif
+
     int tecla = waitKey(23);
     if (tecla == 27) { // 27 es el codigo de ESC.
       break;
@@ -282,7 +336,7 @@ int main(int argc, char *argv[]) {
       modoOpenCL = !modoOpenCL;
       ocl::setUseOpenCL(modoOpenCL);
     }
-    // Unidad 1 - Ejemplo 1 y Unidad 2 - Ejemplo 5: guardar medicion en CSV
+    // Guardar medicion en CSV
     if (tecla == 'g' || tecla == 'G') {
       string rutaCsv = "results/mediciones/benchmark.csv";
       ifstream comprobar(rutaCsv);
@@ -308,5 +362,9 @@ int main(int argc, char *argv[]) {
 
   video.release();
   destroyAllWindows();
+#ifdef VISION_CON_VIZ
+  if (!escena.wasStopped())
+    escena.close();
+#endif
   return resultado;
 }

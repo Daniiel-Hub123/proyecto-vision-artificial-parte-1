@@ -29,8 +29,8 @@ La guía del proyecto permanece en la carpeta superior. Este repositorio contien
 4. Incorporar controles y visualización de pasos intermedios.
 5. Implementar el procesamiento equivalente con cv::UMat y OpenCL.
 6. Medir tiempos, FPS y memoria en CPU y OpenCL.
-7. Adaptar el procesamiento a Android con C++/JNI.
-8. Integrar la salida de escritorio en una escena 3D con cv::viz/VTK.
+7. Integrar la salida de escritorio en una escena 3D con cv::viz/VTK.
+8. Adaptar el procesamiento a Android con C++/JNI.
 9. Preparar el informe y el vídeo explicativo en inglés.
 
 La firma de forma y Fourier corresponden a la Parte II.
@@ -47,16 +47,18 @@ La propuesta de efecto, repartición entre Daniel y Xavier y alcance del primer 
 
 Captura de cámara, conversión a gris y cuatro filtros base: ecualización, Gaussiano, Sobel X/Y y dilatación en cruz. El efecto propio realza el gris suavizado con un kernel de 3 × 3 aplicado mediante `filter2D` y asigna una paleta de falso color térmico. La dilatación de Sobel aporta los contornos.
 
-El lienzo permite ajustar el Gaussiano, la morfología, el umbral de borde y la fuerza del realce. El procesamiento de los filtros puede alternar entre `Mat` y `UMat` con la tecla **O** si OpenCV detecta una GPU compatible. La paleta térmica y el lienzo se completan en CPU. Quedan pendientes las mediciones, Android y VTK.
+El lienzo reúne los controles, las vistas intermedias y las mediciones de tiempo, FPS de procesamiento y RAM. **O** alterna entre `Mat` y `UMat` si OpenCV detecta una GPU compatible. **G** guarda el dato del fotograma actual en el [CSV del benchmark](results/mediciones/benchmark.csv).
 
-Consultar [Ecualización y Gaussiano](docs/03-ecualizacion-gaussiano.md), [Sobel y morfología](docs/04-sobel-morfologia.md), [Filtro térmico](docs/05-filtro-termico.md) y [CPU y OpenCL](docs/07-cpu-opencl.md).
+En escritorio, `cv::viz` muestra el resultado térmico como textura dinámica sobre un plano 3D interactivo. El siguiente avance es la integración Android con C++ y JNI.
+
+Consultar [Ecualización y Gaussiano](docs/03-ecualizacion-gaussiano.md), [Sobel y morfología](docs/04-sobel-morfologia.md), [Filtro térmico](docs/05-filtro-termico.md), [CPU y OpenCL](docs/07-cpu-opencl.md) y [Visualización 3D](docs/08-visualizacion-vtk.md).
 
 ## Próximos entregables
 
 - `android/`: futura aplicación móvil; aún sin implementar.
 - `entregables/informe/`: informe final, matemática, diagrama y referencias.
 - `entregables/video/`: guion y material del vídeo en inglés.
-- `results/mediciones/`: futuras tablas de tiempos, FPS y memoria.
+- `results/mediciones/`: CSV de tiempos, FPS de procesamiento y RAM para el informe.
 
 La carpeta local se llama `Proyecto Interciclo`. El nombre del repositorio remoto y el ejecutable `vision_parte1` se conservan para mantener las instrucciones de ejecución existentes.
 
@@ -86,6 +88,10 @@ Validación del Makefile: compilación completa correcta y comprobación de los 
 
 ## Visualización de desarrollo
 
-El lienzo muestra Original, Gris y Ecualizada arriba. Abajo reúne Gaussiano, Sobel, Morfología y Térmico. El panel Morfología mantiene la dilatación en cruz de 3 × 3 aplicada a Sobel.
+El lienzo muestra Original, Gris y Ecualizada arriba, y Gaussiano, Sobel y Morfología abajo. Con `cv::viz`, el térmico aparece en la ventana **Termico 3D**. Arrastra con el ratón para girar la vista y usa la rueda para acercar o alejar. Los trackbars y las teclas **O**, **G** y **Esc** se manejan desde el lienzo.
 
-Ejecutar `make run` para ver el efecto. ESC cierra el lienzo.
+Si la instalación de OpenCV no incluye `cv::viz`, el lienzo muestra el térmico en 2D. Para repetir el benchmark en 2D, ejecuta:
+
+```powershell
+make run BUILD_DIR=build-sin-viz CMAKE_ARGS=-DVISION_CON_VIZ=OFF
+```
