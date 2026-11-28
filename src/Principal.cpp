@@ -240,7 +240,9 @@ int main(int argc, char *argv[]) {
       // El plano conserva la proporcion del video.
       double proporcion = static_cast<double>(ancho) / alto;
       plano = viz::WImage3D(termico, Size2d(proporcion, 1.0));
-      escena.showWidget("Termico", plano);
+      // Gira el plano 180 grados sobre X para mostrar la imagen derecha.
+      Affine3d orientacion(Vec3d(CV_PI, 0, 0));
+      escena.showWidget("Termico", plano, orientacion);
       escena.resetCamera();
       tamanoTextura = termico.size();
     } else {
