@@ -47,9 +47,9 @@ La propuesta de efecto, repartición entre Daniel y Xavier y alcance del primer 
 
 Captura de cámara, conversión a gris y cuatro filtros base: ecualización, Gaussiano, Sobel X/Y y dilatación en cruz. El efecto propio realza el gris suavizado con un kernel de 3 × 3 aplicado mediante `filter2D` y asigna una paleta de falso color térmico. La dilatación de Sobel aporta los contornos.
 
-Quedan pendientes los controles, CPU/OpenCL, mediciones, Android y VTK.
+El lienzo permite ajustar el Gaussiano, la morfología, el umbral de borde y la fuerza del realce. El procesamiento de los filtros puede alternar entre `Mat` y `UMat` con la tecla **O** si OpenCV detecta una GPU compatible. La paleta térmica y el lienzo se completan en CPU. Quedan pendientes las mediciones, Android y VTK.
 
-Consultar [Ecualización y Gaussiano](docs/03-ecualizacion-gaussiano.md), [Sobel y morfología](docs/04-sobel-morfologia.md) y [Filtro térmico](docs/05-filtro-termico.md).
+Consultar [Ecualización y Gaussiano](docs/03-ecualizacion-gaussiano.md), [Sobel y morfología](docs/04-sobel-morfologia.md), [Filtro térmico](docs/05-filtro-termico.md) y [CPU y OpenCL](docs/07-cpu-opencl.md).
 
 ## Próximos entregables
 

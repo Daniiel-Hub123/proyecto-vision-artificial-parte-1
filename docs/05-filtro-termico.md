@@ -1,10 +1,12 @@
 # Filtro térmico de falso color
 
-La función `aplicarTermico` recibe el gris ecualizado y suavizado, y los bordes de Sobel después de la dilatación en cruz de 3 × 3 de Xavier. El color indica intensidad de imagen. Para medir temperatura se necesita una cámara térmica.
+La función `aplicarTermico` recibe el gris realzado y los bordes de Sobel después de la dilatación en cruz. El color indica intensidad de imagen. Para medir temperatura se necesita una cámara térmica.
 
 ## Kernel de realce
 
-Se aplica `filter2D` al gris suavizado antes de asignar los colores.
+En `aplicarFiltros` se aplica `filter2D` al gris suavizado antes de asignar los colores. El kernel es de 3 × 3. Sus cuatro vecinos directos pesan `-a` y el centro pesa `1 + 4a`. El trackbar **Fuerza del realce** ajusta `a = nivel / 32.0`.
+
+El nivel inicial es 4 y equivale a `a = 0.125`, con este kernel:
 
 ```text
      0  -1   0
@@ -12,7 +14,7 @@ K = -1  12  -1  / 8
      0  -1   0
 ```
 
-La salida de cada píxel es `(12 × centro − norte − sur − este − oeste) / 8`. Los pesos suman `(12 − 4) / 8 = 1`, así que una zona uniforme conserva su brillo. En las transiciones, un centro más claro que sus vecinos se aclara y uno más oscuro se oscurece. En el código los pesos ya están divididos: el centro vale 1.5 y cada vecino ortogonal vale −0.125. La salida conserva el tipo de 8 bits y se limita a 0–255.
+Los pesos siempre suman `(1 + 4a) − 4a = 1`, así que las zonas uniformes conservan su brillo. En el nivel inicial, el centro pesa 1.5 y cada vecino directo pesa −0.125. En el nivel 0 el kernel deja el gris suavizado tal como está. En el nivel máximo, 32, se usa `a = 1` para acentuar más las transiciones de brillo. La salida conserva el tipo de 8 bits y se limita a 0–255.
 
 ## Paleta térmica
 

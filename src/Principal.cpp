@@ -1,35 +1,56 @@
 #include <iostream>
 #include <opencv2/core.hpp>
+#include <opencv2/core/ocl.hpp>
 #include <opencv2/highgui.hpp>
 #include <opencv2/imgproc.hpp>
 #include <opencv2/videoio.hpp>
+#include <string>
 
 using namespace std;
 using namespace cv;
 
-// Unidad 1 - Ejemplo 3 y Unidad 2 - Ejemplo 7: callback requerido por createTrackbar
-void eventoTrack(int v, void *data) {}
-
-// #Generado con IA: asegura tamano impar >= 1 para kernels
-int tamanoImpar(int v) {
-  if (v < 1)
+int tamañoImpar(int tamaño) {
+  if (tamaño < 1)
     return 1;
-  return (v % 2 == 0) ? v + 1 : v;
+  if (tamaño % 2 == 0)
+    return tamaño + 1;
+  return tamaño;
 }
 
-Mat aplicarTermico(const Mat &suavizada, const Mat &bordesMorf,
-                   int umbralBorde) {
-  // Arreglo de 3 filas y 3 columnas. Los pesos ya suman 1.
+// Imagen es Mat o UMat. Las referencias de salida guardan cada paso.
+template <typename Imagen>
+void aplicarFiltros(const Imagen &frame, Imagen &gris, Imagen &ecualizada,
+                    Imagen &suavizada, Imagen &bordesSobel, Imagen &bordesMorf,
+                    Imagen &realzada, int kGauss, int kMorf, float a) {
+  cvtColor(frame, gris, COLOR_BGR2GRAY);
+  equalizeHist(gris, ecualizada);
+  GaussianBlur(ecualizada, suavizada, Size(kGauss, kGauss), 0);
+
+  // Combina los bordes horizontales y verticales.
+  Imagen gX, gY, gXPos, gYPos;
+  Sobel(suavizada, gX, CV_16S, 1, 0, 3, 1, 0);
+  Sobel(suavizada, gY, CV_16S, 0, 1, 3, 1, 0);
+  convertScaleAbs(gX, gXPos);
+  convertScaleAbs(gY, gYPos);
+  addWeighted(gXPos, 0.5, gYPos, 0.5, 0, bordesSobel);
+
+  // La dilatacion en cruz engrosa los bordes de Sobel.
+  Mat elementoMorf = getStructuringElement(MORPH_CROSS, Size(kMorf, kMorf));
+  morphologyEx(bordesSobel, bordesMorf, MORPH_DILATE, elementoMorf);
+
+  // Los cuatro vecinos pesan -a y el centro compensa para sumar 1.
   float pesos[3][3] = {
-      {0.0f, -0.125f, 0.0f}, {-0.125f, 1.5f, -0.125f}, {0.0f, -0.125f, 0.0f}};
+      {0.0f, -a, 0.0f}, {-a, 1.0f + 4.0f * a, -a}, {0.0f, -a, 0.0f}};
   // CV_32F guarda los pesos como float de 32 bits, incluidos los decimales.
   Mat kernel(3, 3, CV_32F, pesos);
 
-  Mat realzada;
-  // Aplica el kernel a suavizada y guarda la salida en realzada.
-  // El -1 conserva la profundidad de entrada: gris de 8 bits.
+  // Aplica el kernel al gris suavizado. El -1 conserva los 8 bits de entrada.
   filter2D(suavizada, realzada, -1, kernel);
-  // Crea la salida del mismo tamano, con 8 bits por canal y tres canales BGR.
+}
+
+Mat aplicarTermico(const Mat &realzada, const Mat &bordesMorf,
+                   int umbralBorde) {
+  // Crea la salida del mismo tamaño, con 8 bits por canal y tres canales BGR.
   Mat termico(realzada.size(), CV_8UC3);
 
   for (int fila = 0; fila < realzada.rows; fila++) {
@@ -50,9 +71,10 @@ Mat aplicarTermico(const Mat &suavizada, const Mat &bordesMorf,
 
       int borde = bordesMorf.at<uchar>(fila, columna);
       if (borde > umbralBorde) {
-        // Mezcla con gris oscuro. El peso crece de 0 a 1 entre umbralBorde y 255.
-        double divisor = max(1, 255 - umbralBorde); // #Generado con IA
-        double peso = (borde - umbralBorde) / divisor;
+        // Mezcla con gris oscuro. El peso crece de 0 a 1 entre umbralBorde y
+        // 255.
+        double rango = 255.0 - umbralBorde;
+        double peso = (borde - umbralBorde) / rango;
         for (int canal = 0; canal < 3; canal++) {
           color[canal] =
               static_cast<uchar>((1.0 - peso) * color[canal] + peso * 30);
@@ -66,6 +88,25 @@ Mat aplicarTermico(const Mat &suavizada, const Mat &bordesMorf,
 }
 
 int main() {
+  bool openCLDisponible = false;
+  if (ocl::haveOpenCL()) {
+    ocl::setUseOpenCL(true);
+    if (ocl::useOpenCL()) {
+      int tipoDispositivo = ocl::Device::getDefault().type();
+      // Comprueba la marca de GPU entre las opciones del dispositivo.
+      openCLDisponible = (tipoDispositivo & ocl::Device::TYPE_GPU) != 0;
+    }
+  }
+
+  if (openCLDisponible) {
+    cout << "GPU OpenCL: " << ocl::Device::getDefault().name() << endl;
+    cout << "Presiona O en el lienzo para alternar entre CPU y OpenCL." << endl;
+  } else {
+    cout << "OpenCL sin GPU disponible. Se usara CPU." << endl;
+  }
+  ocl::setUseOpenCL(false);
+  bool modoOpenCL = false;
+
   // 0 identifica la camara predeterminada. Probar 1 si hay otra camara.
   VideoCapture video(0);
 
@@ -75,20 +116,23 @@ int main() {
   }
 
   Mat frame, gris, ecualizada, suavizada;
-  Mat gX, gY, gXPos, gYPos, bordesSobel;
-  Mat bordesMorf;
+  Mat bordesSobel, bordesMorf, realzada;
+  UMat frameCL, grisCL, ecualizadaCL, suavizadaCL;
+  UMat bordesSobelCL, bordesMorfCL, realzadaCL;
   Mat lienzo, vistaBgr;
   int resultado = 0;
 
   namedWindow("Lienzo", WINDOW_NORMAL);
 
-  // Unidad 1 - Ejemplo 3 y Unidad 2 - Ejemplo 7: Trackbars de control
-  createTrackbar("Kernel Gauss", "Lienzo", nullptr, 31, eventoTrack, NULL);
+  // La posicion de cada control se lee dentro del bucle.
+  createTrackbar("Kernel Gauss", "Lienzo", nullptr, 31);
   setTrackbarPos("Kernel Gauss", "Lienzo", 5);
-  createTrackbar("Kernel Morf", "Lienzo", nullptr, 21, eventoTrack, NULL);
+  createTrackbar("Kernel Morf", "Lienzo", nullptr, 21);
   setTrackbarPos("Kernel Morf", "Lienzo", 3);
-  createTrackbar("Umbral Borde", "Lienzo", nullptr, 255, eventoTrack, NULL);
+  createTrackbar("Umbral Borde", "Lienzo", nullptr, 255);
   setTrackbarPos("Umbral Borde", "Lienzo", 70);
+  createTrackbar("Fuerza del realce", "Lienzo", nullptr, 32);
+  setTrackbarPos("Fuerza del realce", "Lienzo", 4);
 
   cout << "Presiona ESC en el lienzo para salir." << endl;
 
@@ -102,32 +146,29 @@ int main() {
       break;
     }
 
-    // #Generado con IA: lectura de trackbars y ajuste a tamanos impares validos
-    int kGauss = tamanoImpar(getTrackbarPos("Kernel Gauss", "Lienzo"));
-    int kMorf = tamanoImpar(getTrackbarPos("Kernel Morf", "Lienzo"));
+    int kGauss = tamañoImpar(getTrackbarPos("Kernel Gauss", "Lienzo"));
+    int kMorf = tamañoImpar(getTrackbarPos("Kernel Morf", "Lienzo"));
     int umbralBorde = getTrackbarPos("Umbral Borde", "Lienzo");
+    int nivelRealce = getTrackbarPos("Fuerza del realce", "Lienzo");
+    float fuerzaRealce = nivelRealce / 32.0f; // El nivel 4 da 0.125.
 
-    Mat elementoMorf = getStructuringElement(MORPH_CROSS, Size(kMorf, kMorf));
+    if (modoOpenCL) {
+      frame.copyTo(frameCL);
+      aplicarFiltros(frameCL, grisCL, ecualizadaCL, suavizadaCL, bordesSobelCL,
+                     bordesMorfCL, realzadaCL, kGauss, kMorf, fuerzaRealce);
 
-    cvtColor(frame, gris, COLOR_BGR2GRAY);
-
-    // 1. Redistribuye las intensidades del gris para realzar el contraste
-    equalizeHist(gris, ecualizada);
-
-    // 2. Suaviza la imagen ecualizada con el tamano de kernel seleccionado
-    GaussianBlur(ecualizada, suavizada, Size(kGauss, kGauss), 0);
-
-    // 3. Deteccion de bordes con Sobel en X e Y y combinacion
-    Sobel(suavizada, gX, CV_16S, 1, 0, 3, 1, 0);
-    Sobel(suavizada, gY, CV_16S, 0, 1, 3, 1, 0);
-    convertScaleAbs(gX, gXPos);
-    convertScaleAbs(gY, gYPos);
-    addWeighted(gXPos, 0.5, gYPos, 0.5, 0, bordesSobel);
-
-    // 4. La dilatacion en cruz engrosa los bordes de Sobel.
-    morphologyEx(bordesSobel, bordesMorf, MORPH_DILATE, elementoMorf);
-
-    Mat termico = aplicarTermico(suavizada, bordesMorf, umbralBorde);
+      // Devuelve a Mat los pasos del lienzo y el gris realzado para la paleta.
+      grisCL.copyTo(gris);
+      ecualizadaCL.copyTo(ecualizada);
+      suavizadaCL.copyTo(suavizada);
+      bordesSobelCL.copyTo(bordesSobel);
+      bordesMorfCL.copyTo(bordesMorf);
+      realzadaCL.copyTo(realzada);
+    } else {
+      aplicarFiltros(frame, gris, ecualizada, suavizada, bordesSobel,
+                     bordesMorf, realzada, kGauss, kMorf, fuerzaRealce);
+    }
+    Mat termico = aplicarTermico(realzada, bordesMorf, umbralBorde);
 
     int ancho = frame.cols;
     int alto = frame.rows;
@@ -165,13 +206,21 @@ int main() {
             FONT_HERSHEY_SIMPLEX, 0.7, verde, 2);
     putText(lienzo, "4. Morfologia (Grosor)", Point(2 * ancho + 10, alto + 30),
             FONT_HERSHEY_SIMPLEX, 0.7, verde, 2);
-    putText(lienzo, "5. Termico", Point(3 * ancho + 10, alto + 30),
+    string rotuloTermico = "5. Termico - CPU (Mat)";
+    if (modoOpenCL)
+      rotuloTermico = "5. Termico - OpenCL (UMat)";
+    putText(lienzo, rotuloTermico, Point(3 * ancho + 10, alto + 30),
             FONT_HERSHEY_SIMPLEX, 0.7, verde, 2);
 
     imshow("Lienzo", lienzo);
 
-    if (waitKey(23) == 27) { // 27 es el codigo de ESC.
+    int tecla = waitKey(23);
+    if (tecla == 27) { // 27 es el codigo de ESC.
       break;
+    }
+    if ((tecla == 'o' || tecla == 'O') && openCLDisponible) {
+      modoOpenCL = !modoOpenCL;
+      ocl::setUseOpenCL(modoOpenCL);
     }
   }
 

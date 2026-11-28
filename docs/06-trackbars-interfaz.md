@@ -9,6 +9,7 @@ En esta etapa se añadieron controles deslizantes (**trackbars**) sobre la venta
 | `Kernel Gauss` | 1 a 31 | 5 | Ajusta el tamaño impar del filtro Gaussiano ($k \times k$). Permite aumentar la carga computacional en tiempo real. |
 | `Kernel Morf` | 1 a 21 | 3 | Ajusta el tamaño impar del elemento estructurante en cruz (`MORPH_CROSS`) para variar el grosor del trazo de los bordes. |
 | `Umbral Borde` | 0 a 255 | 70 | Controla a partir de qué intensidad de borde el filtro térmico comienza a oscurecer hacia gris oscuro. |
+| `Fuerza del realce` | 0 a 32 | 4 | Ajusta los pesos del kernel térmico de 3 × 3. En 0 no hay realce y en 4 se recuperan los pesos originales. |
 
 ## Nota sobre valores impares
 
