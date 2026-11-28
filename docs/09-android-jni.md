@@ -9,7 +9,8 @@ La carpeta `android/` implementa el mismo pipeline del proyecto en dispositivos 
 ## Interfaz y controles en Android
 
 - **Vista dual por defecto (`Original` + `Termico`):** muestra la cámara original y el efecto térmico lado a lado conservando la relación de aspecto.
-- **Botón `Vista`:** alterna entre `Dual`, `Original`, `Gris`, `1. Ecualizada`, `2. Gaussiano`, `3. Sobel`, `4. Morfologia` y `5. Termico`.
+- **Lista desplegable de vistas.** Permite elegir directamente `Original + térmico`, `Original`, `Gris`, `Ecualización`, `Gaussiano`, `Sobel`, `Morfología` o `Térmico`.
+- **Pantalla completa.** La barra de estado y la navegación se ocultan. Deslizar desde el borde permite recuperarlas temporalmente.
 - **Botón `CPU / OpenCL`:** alterna entre `cv::Mat` y `cv::UMat` cuando el dispositivo expone `libOpenCL.so` y un SDK de OpenCV Android compilado con `-DWITH_OPENCL=ON`.
 - **Sliders (`Gauss`, `Morf`, `Umbral`, `Realce`):** ajustan tamaños de kernels y parámetros en tiempo real desde el botón `Controles`.
 - **Métricas en vivo:** muestra `ms`, `FPS` de procesamiento y `RAM` residente (`/proc/self/statm`).

@@ -1,16 +1,22 @@
 package com.vision.interciclo;
 
 import android.graphics.Color;
+import android.os.Build;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
 import android.view.WindowManager;
+import android.widget.AdapterView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.SeekBar;
+import android.widget.Spinner;
 import android.widget.TextView;
 import android.widget.Toast;
 import org.opencv.android.CameraActivity;
@@ -28,8 +34,8 @@ public class MainActivity extends CameraActivity
 
     private static final String TAG = "VisionInterciclo";
     private static final String[] NOMBRES_VISTA = {
-        "Dual (Orig + Termico)", "Original", "Gris", "1. Ecualizada",
-        "2. Gaussiano", "3. Sobel", "4. Morfologia", "5. Termico"
+        "Original + térmico", "Original", "Gris", "Ecualización",
+        "Gaussiano", "Sobel", "Morfología", "Térmico"
     };
 
     private JavaCameraView camera;
@@ -68,6 +74,17 @@ public class MainActivity extends CameraActivity
             }
 
             FrameLayout raiz = new FrameLayout(this);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                getWindow().setDecorFitsSystemWindows(false);
+                raiz.setOnApplyWindowInsetsListener((view, insets) -> {
+                    // Mantiene los controles fuera del recorte de la cámara y de las barras.
+                    android.graphics.Insets zonaSegura = insets.getInsets(
+                            WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                    view.setPadding(zonaSegura.left, zonaSegura.top,
+                            zonaSegura.right, zonaSegura.bottom);
+                    return insets;
+                });
+            }
 
             camera = new JavaCameraView(this, 0);
             camera.setMaxFrameSize(640, 480);
@@ -103,14 +120,23 @@ public class MainActivity extends CameraActivity
                 0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         barraSuperior.addView(txtMetricas, lpTexto);
 
-        Button btnVista = new Button(this);
-        btnVista.setText("Vista: Dual");
-        btnVista.setTextSize(11);
-        btnVista.setOnClickListener(v -> {
-            vista = (vista + 1) % NOMBRES_VISTA.length;
-            btnVista.setText("Vista: " + NOMBRES_VISTA[vista]);
+        Spinner listaVistas = new Spinner(this, Spinner.MODE_DROPDOWN);
+        ArrayAdapter<String> opciones = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, NOMBRES_VISTA);
+        opciones.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        listaVistas.setAdapter(opciones);
+        listaVistas.setContentDescription("Vista del filtro");
+        listaVistas.setSelection(vista);
+        listaVistas.setOnItemSelectedListener(new AdapterView.OnItemSelectedListener() {
+            @Override
+            public void onItemSelected(AdapterView<?> padre, View item, int posicion, long id) {
+                vista = posicion;
+            }
+
+            @Override
+            public void onNothingSelected(AdapterView<?> padre) {}
         });
-        barraSuperior.addView(btnVista);
+        barraSuperior.addView(listaVistas);
 
         Button btnModo = new Button(this);
         btnModo.setText(openCLDisponible ? "CPU" : "Solo CPU");
@@ -192,6 +218,26 @@ public class MainActivity extends CameraActivity
     protected List<? extends CameraBridgeViewBase> getCameraViewList() {
         return camera == null ? Collections.emptyList()
                               : Collections.singletonList(camera);
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean tieneFoco) {
+        super.onWindowFocusChanged(tieneFoco);
+        if (!tieneFoco) {
+            return;
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowInsetsController barras = getWindow().getInsetsController();
+            if (barras != null) {
+                barras.setSystemBarsBehavior(
+                        WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+                barras.hide(WindowInsets.Type.systemBars());
+            }
+        } else {
+            getWindow().getDecorView().setSystemUiVisibility(
+                    View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                            | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
+        }
     }
 
     @Override public void onResume() {
