@@ -1,0 +1,19 @@
+plugins { id 'com.android.library' }
+def localPaths = new Properties()
+rootProject.file('local.properties').withInputStream { localPaths.load(it) }
+def opencvSdk = localPaths.getProperty('opencv.sdk')
+if (!opencvSdk) { throw new GradleException('Falta opencv.sdk en local.properties') }
+
+android {
+    namespace 'org.opencv'
+    compileSdk 35
+    defaultConfig { minSdk 23 }
+    buildFeatures { buildConfig true }
+    compileOptions { sourceCompatibility JavaVersion.VERSION_17; targetCompatibility JavaVersion.VERSION_17 }
+    sourceSets { main {
+        java.srcDirs = ["${opencvSdk}/java/src"]
+        res.srcDirs = ["${opencvSdk}/java/res"]
+        manifest.srcFile "${opencvSdk}/java/AndroidManifest.xml"
+        jniLibs.srcDirs = ["${opencvSdk}/native/libs"]
+    } }
+}

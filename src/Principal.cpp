@@ -1,3 +1,4 @@
+#include "FiltroTermico.hpp"
 #include <chrono> // Medicion de tiempo
 #include <cstdlib>
 #include <fstream> //Exportar CSV
@@ -39,84 +40,6 @@ double obtenerRamMB() {
   }
 #endif
   return 0.0;
-}
-
-int tamañoImpar(int tamaño) {
-  if (tamaño < 1)
-    return 1;
-  if (tamaño % 2 == 0)
-    return tamaño + 1;
-  return tamaño;
-}
-
-// Imagen es Mat o UMat. Las referencias de salida guardan cada paso.
-template <typename Imagen>
-void aplicarFiltros(const Imagen &frame, Imagen &gris, Imagen &ecualizada,
-                    Imagen &suavizada, Imagen &bordesSobel, Imagen &bordesMorf,
-                    Imagen &realzada, int kGauss, int kMorf, float a) {
-  cvtColor(frame, gris, COLOR_BGR2GRAY);
-  equalizeHist(gris, ecualizada);
-  GaussianBlur(ecualizada, suavizada, Size(kGauss, kGauss), 0);
-
-  // Combina los bordes horizontales y verticales.
-  Imagen gX, gY, gXPos, gYPos;
-  Sobel(suavizada, gX, CV_16S, 1, 0, 3, 1, 0);
-  Sobel(suavizada, gY, CV_16S, 0, 1, 3, 1, 0);
-  convertScaleAbs(gX, gXPos);
-  convertScaleAbs(gY, gYPos);
-  addWeighted(gXPos, 0.5, gYPos, 0.5, 0, bordesSobel);
-
-  // La dilatacion en cruz engrosa los bordes de Sobel.
-  Mat elementoMorf = getStructuringElement(MORPH_CROSS, Size(kMorf, kMorf));
-  morphologyEx(bordesSobel, bordesMorf, MORPH_DILATE, elementoMorf);
-
-  // Los cuatro vecinos pesan -a y el centro compensa para sumar 1.
-  float pesos[3][3] = {
-      {0.0f, -a, 0.0f}, {-a, 1.0f + 4.0f * a, -a}, {0.0f, -a, 0.0f}};
-  // CV_32F guarda los pesos como float de 32 bits, incluidos los decimales.
-  Mat kernel(3, 3, CV_32F, pesos);
-
-  // Aplica el kernel al gris suavizado. El -1 conserva los 8 bits de entrada.
-  filter2D(suavizada, realzada, -1, kernel);
-}
-
-Mat aplicarTermico(const Mat &realzada, const Mat &bordesMorf,
-                   int umbralBorde) {
-  // Crea la salida del mismo tamaño, con 8 bits por canal y tres canales BGR.
-  Mat termico(realzada.size(), CV_8UC3);
-
-  for (int fila = 0; fila < realzada.rows; fila++) {
-    for (int columna = 0; columna < realzada.cols; columna++) {
-      int gris = realzada.at<uchar>(fila, columna);
-      Vec3b color;
-
-      // Cambia de azul a cian, amarillo y rojo en orden BGR.
-      if (gris <= 85) {
-        color = Vec3b(255, 3 * gris, 0);
-      } else if (gris <= 170) {
-        int cambio = 3 * (gris - 85);
-        color = Vec3b(255 - cambio, 255, cambio);
-      } else {
-        int cambio = 3 * (gris - 170);
-        color = Vec3b(0, 255 - cambio, 255);
-      }
-
-      int borde = bordesMorf.at<uchar>(fila, columna);
-      if (borde > umbralBorde) {
-        // Mezcla con gris oscuro. El peso crece de 0 a 1 entre umbralBorde y
-        // 255.
-        double rango = 255.0 - umbralBorde;
-        double peso = (borde - umbralBorde) / rango;
-        for (int canal = 0; canal < 3; canal++) {
-          color[canal] =
-              static_cast<uchar>((1.0 - peso) * color[canal] + peso * 30);
-        }
-      }
-      termico.at<Vec3b>(fila, columna) = color;
-    }
-  }
-
-  return termico;
 }
 
 int main(int argc, char *argv[]) {
@@ -208,8 +131,8 @@ int main(int argc, char *argv[]) {
       break;
     }
 
-    int kGauss = tamañoImpar(getTrackbarPos("Kernel Gauss", "Lienzo"));
-    int kMorf = tamañoImpar(getTrackbarPos("Kernel Morf", "Lienzo"));
+    int kGauss = tamanoImpar(getTrackbarPos("Kernel Gauss", "Lienzo"));
+    int kMorf = tamanoImpar(getTrackbarPos("Kernel Morf", "Lienzo"));
     int umbralBorde = getTrackbarPos("Umbral Borde", "Lienzo");
     int nivelRealce = getTrackbarPos("Fuerza del realce", "Lienzo");
     float fuerzaRealce = nivelRealce / 32.0f; // El nivel 4 da 0.125.

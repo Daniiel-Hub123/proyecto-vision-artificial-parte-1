@@ -14,7 +14,7 @@ else()
 endif()
 
 add_executable(vision_parte1 src/Principal.cpp)
-target_include_directories(vision_parte1 PRIVATE ${OpenCV_INCLUDE_DIRS})
+target_include_directories(vision_parte1 PRIVATE include ${OpenCV_INCLUDE_DIRS})
 target_link_libraries(vision_parte1 PRIVATE ${OpenCV_LIBS})
 
 if(VISION_CON_VIZ AND OpenCV_viz_FOUND)
