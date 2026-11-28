@@ -1,3 +1,5 @@
+#include <chrono>  // Unidad 2 - Ejemplo 9: medicion de tiempo
+#include <fstream> // Unidad 1 - Ejemplo 1 y Unidad 2 - Ejemplo 5: exportar CSV
 #include <iostream>
 #include <opencv2/core.hpp>
 #include <opencv2/core/ocl.hpp>
@@ -6,8 +8,28 @@
 #include <opencv2/videoio.hpp>
 #include <string>
 
+// #Generado con IA: lectura de memoria RAM del proceso en Windows
+#ifdef _WIN32
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#include <psapi.h>
+#endif
+
 using namespace std;
 using namespace cv;
+
+// #Generado con IA: obtiene la memoria RAM usada por el programa en MB
+double obtenerRamMB() {
+#ifdef _WIN32
+  PROCESS_MEMORY_COUNTERS info;
+  if (GetProcessMemoryInfo(GetCurrentProcess(), &info, sizeof(info))) {
+    return info.WorkingSetSize / (1024.0 * 1024.0);
+  }
+#endif
+  return 0.0;
+}
 
 int tamañoImpar(int tamaño) {
   if (tamaño < 1)
@@ -87,7 +109,7 @@ Mat aplicarTermico(const Mat &realzada, const Mat &bordesMorf,
   return termico;
 }
 
-int main() {
+int main(int argc, char *argv[]) {
   bool openCLDisponible = false;
   if (ocl::haveOpenCL()) {
     ocl::setUseOpenCL(true);
@@ -107,8 +129,13 @@ int main() {
   ocl::setUseOpenCL(false);
   bool modoOpenCL = false;
 
-  // 0 identifica la camara predeterminada. Probar 1 si hay otra camara.
-  VideoCapture video(0);
+  // 0 identifica la camara predeterminada; si se pasa ruta por argumento usa video.
+  VideoCapture video;
+  if (argc > 1) {
+    video.open(argv[1]);
+  } else {
+    video.open(0);
+  }
 
   if (!video.isOpened()) {
     cerr << "Error: no se pudo abrir la camara." << endl;
@@ -125,7 +152,7 @@ int main() {
   namedWindow("Lienzo", WINDOW_NORMAL);
 
   // La posicion de cada control se lee dentro del bucle.
-  createTrackbar("Kernel Gauss", "Lienzo", nullptr, 31);
+  createTrackbar("Kernel Gauss", "Lienzo", nullptr, 75);
   setTrackbarPos("Kernel Gauss", "Lienzo", 5);
   createTrackbar("Kernel Morf", "Lienzo", nullptr, 21);
   setTrackbarPos("Kernel Morf", "Lienzo", 3);
@@ -134,10 +161,17 @@ int main() {
   createTrackbar("Fuerza del realce", "Lienzo", nullptr, 32);
   setTrackbarPos("Fuerza del realce", "Lienzo", 4);
 
-  cout << "Presiona ESC en el lienzo para salir." << endl;
+  cout << "Teclas: O = CPU/OpenCL | G = Guardar medicion CSV | ESC = Salir."
+       << endl;
 
   while (true) {
     video >> frame;
+
+    // Si es un archivo de video y termina, reinicia desde el inicio.
+    if (frame.empty() && argc > 1) {
+      video.set(CAP_PROP_POS_FRAMES, 0);
+      video >> frame;
+    }
 
     // Comprobar antes de consultar o modificar los pixeles.
     if (frame.empty()) {
@@ -151,6 +185,9 @@ int main() {
     int umbralBorde = getTrackbarPos("Umbral Borde", "Lienzo");
     int nivelRealce = getTrackbarPos("Fuerza del realce", "Lienzo");
     float fuerzaRealce = nivelRealce / 32.0f; // El nivel 4 da 0.125.
+
+    // Unidad 2 - Ejemplo 9 y Guia pag. 5: medir solo procesamiento (sin captura ni UI)
+    auto inicio = chrono::high_resolution_clock::now();
 
     if (modoOpenCL) {
       frame.copyTo(frameCL);
@@ -169,6 +206,14 @@ int main() {
                      bordesMorf, realzada, kGauss, kMorf, fuerzaRealce);
     }
     Mat termico = aplicarTermico(realzada, bordesMorf, umbralBorde);
+
+    if (modoOpenCL) {
+      ocl::finish(); // #Generado con IA: asegura fin de tareas GPU antes de parar reloj
+    }
+    auto fin = chrono::high_resolution_clock::now();
+    double ms = chrono::duration<double, milli>(fin - inicio).count();
+    double fps = (ms > 0.0) ? 1000.0 / ms : 0.0;
+    double ramMB = obtenerRamMB();
 
     int ancho = frame.cols;
     int alto = frame.rows;
@@ -212,6 +257,21 @@ int main() {
     putText(lienzo, rotuloTermico, Point(3 * ancho + 10, alto + 30),
             FONT_HERSHEY_SIMPLEX, 0.7, verde, 2);
 
+    // #Generado con IA: muestra metricas de rendimiento en el margen izquierdo
+    lienzo(Rect(0, 0, margen, alto)) = Scalar(0, 0, 0);
+    putText(lienzo, modoOpenCL ? "Modo: OpenCL" : "Modo: CPU", Point(10, 35),
+            FONT_HERSHEY_SIMPLEX, 0.65, verde, 2);
+    putText(lienzo, format("Tiempo: %.2f ms", ms), Point(10, 75),
+            FONT_HERSHEY_SIMPLEX, 0.65, verde, 2);
+    putText(lienzo, format("FPS: %.1f", fps), Point(10, 115),
+            FONT_HERSHEY_SIMPLEX, 0.65, verde, 2);
+    putText(lienzo, format("RAM: %.1f MB", ramMB), Point(10, 155),
+            FONT_HERSHEY_SIMPLEX, 0.65, verde, 2);
+    putText(lienzo, format("Gauss: %d | Morf: %d", kGauss, kMorf),
+            Point(10, 195), FONT_HERSHEY_SIMPLEX, 0.55, verde, 2);
+    putText(lienzo, "O:Modo G:CSV ESC:Salir", Point(10, 235),
+            FONT_HERSHEY_SIMPLEX, 0.5, Scalar(200, 200, 200), 1);
+
     imshow("Lienzo", lienzo);
 
     int tecla = waitKey(23);
@@ -221,6 +281,28 @@ int main() {
     if ((tecla == 'o' || tecla == 'O') && openCLDisponible) {
       modoOpenCL = !modoOpenCL;
       ocl::setUseOpenCL(modoOpenCL);
+    }
+    // Unidad 1 - Ejemplo 1 y Unidad 2 - Ejemplo 5: guardar medicion en CSV
+    if (tecla == 'g' || tecla == 'G') {
+      string rutaCsv = "results/mediciones/benchmark.csv";
+      ifstream comprobar(rutaCsv);
+      bool nuevo =
+          !comprobar.good() || comprobar.peek() == ifstream::traits_type::eof();
+      comprobar.close();
+
+      ofstream archivo(rutaCsv, ios::app);
+      if (archivo.is_open()) {
+        if (nuevo) {
+          archivo << "Modo;KernelGauss;KernelMorf;UmbralBorde;FuerzaRealce;"
+                     "Tiempo_ms;FPS;RAM_MB\n";
+        }
+        archivo << (modoOpenCL ? "OpenCL" : "CPU") << ";" << kGauss << ";"
+                << kMorf << ";" << umbralBorde << ";" << fuerzaRealce << ";"
+                << ms << ";" << fps << ";" << ramMB << "\n";
+        cout << "CSV -> " << (modoOpenCL ? "OpenCL" : "CPU")
+             << " | Gauss=" << kGauss << " | " << ms << " ms | " << fps
+             << " FPS | " << ramMB << " MB" << endl;
+      }
     }
   }
 
