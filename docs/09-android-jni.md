@@ -26,4 +26,4 @@ La carpeta `android/` implementa el mismo pipeline del proyecto en dispositivos 
 - **Evidencias guardadas en `results/`:**
   - `movil-cpu-gauss5.jpeg` y `movil-opencl-gauss5.jpeg`
   - `movil-cpu-gauss70.jpeg` y `movil-opencl-gauss70.jpeg`
-  - `movil-paso-gaussiano.jpeg`, `movil-paso-sobel.jpeg`, `movil-paso-morfologia.jpeg`
+  - `movil-paso-sobel.jpeg`
