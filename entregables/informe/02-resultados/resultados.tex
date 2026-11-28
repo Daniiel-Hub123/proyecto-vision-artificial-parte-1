@@ -1,0 +1,108 @@
+% Requiere graphicx y booktabs en el preámbulo.
+% Colocar la carpeta graficas junto al documento principal.
+
+\subsection{Protocolo de medición}
+
+Se compararon dos modos de ejecución del filtro térmico. El modo CPU utiliza
+\texttt{cv::Mat} y el modo OpenCL utiliza \texttt{cv::UMat}. El tiempo medido
+incluye el procesamiento de un fotograma, las transferencias de matrices
+necesarias para las vistas y la aplicación de la paleta térmica. La captura y
+la visualización quedan fuera del cronómetro. Para un tiempo $t$ en
+milisegundos, los FPS de procesamiento se estiman como $1000/t$. La memoria
+reportada corresponde a la RAM residente del proceso. La actividad de la GPU
+se registró por separado.
+
+\subsection{Escritorio}
+
+Se variaron los tamaños del kernel gaussiano con la morfología en
+$3\times3$, el umbral de borde en 70 y el peso del realce en $0{,}125$.
+La tabla~\ref{tab:benchmark-escritorio} reúne las lecturas puntuales del CSV,
+una por modo y configuración.
+
+\begin{table}[tbp]
+    \centering
+    \caption{Mediciones de CPU y OpenCL en escritorio.}
+    \label{tab:benchmark-escritorio}
+    \small
+    \begin{tabular}{llrrr}
+        \toprule
+        Gaussiano & Modo & ms & FPS & RAM (MB) \\
+        \midrule
+        $21\times21$ & CPU    & 13,67 &  73,16 & 303,34 \\
+        $21\times21$ & OpenCL & 11,75 &  85,08 & 301,91 \\
+        \addlinespace
+        $25\times25$ & CPU    & 11,23 &  89,09 & 259,48 \\
+        $25\times25$ & OpenCL &  9,77 & 102,34 & 295,15 \\
+        \addlinespace
+        $51\times51$ & CPU    & 12,51 &  79,94 & 302,36 \\
+        $51\times51$ & OpenCL & 12,03 &  83,13 & 300,23 \\
+        \addlinespace
+        $75\times75$ & CPU    & 16,00 &  62,51 & 303,77 \\
+        $75\times75$ & OpenCL & 13,53 &  73,91 & 300,78 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+OpenCL registró menos tiempo que CPU en los cuatro pares del CSV. Con un
+gaussiano de $75\times75$, el tiempo bajó de 16,00 a 13,53 ms, una reducción
+del 15,4\,\% calculada con los valores originales. La diferencia de RAM
+cambió según el ajuste, como muestra la figura~\ref{fig:benchmark-escritorio}.
+
+\begin{figure}[tbp]
+    \centering
+    \includegraphics[width=\linewidth]{graficas/benchmark-escritorio.pdf}
+    \caption{FPS de procesamiento y RAM residente por modo y tamaño del
+    kernel gaussiano en escritorio. Cada barra representa una lectura del CSV.}
+    \label{fig:benchmark-escritorio}
+\end{figure}
+
+\subsection{Android}
+
+Las mediciones se obtuvieron en un Samsung Galaxy A16 con GPU Mali-G57 MC2
+y cámara a $640\times480$. Se usó la vista dual con morfología en 3, umbral
+en 70 y realce en 4, equivalente a un peso de $0{,}125$. En la
+tabla~\ref{tab:benchmark-android}, el valor 70 del control Gauss corresponde
+al kernel efectivo de $71\times71$ porque la aplicación convierte los tamaños
+pares al siguiente impar.
+
+\begin{table}[tbp]
+    \centering
+    \caption{Mediciones de CPU y OpenCL en Android. La columna Gaussiano
+    indica el tamaño efectivo.}
+    \label{tab:benchmark-android}
+    \small
+    \begin{tabular}{llrrr}
+        \toprule
+        Gaussiano & Modo & ms & FPS & RAM (MB) \\
+        \midrule
+        $5\times5$   & CPU    & 49,6 & 20,2 & 123,6 \\
+        $5\times5$   & OpenCL & 69,9 & 14,3 & 125,6 \\
+        \addlinespace
+        $71\times71$ & CPU    & 56,9 & 17,6 & 129,3 \\
+        $71\times71$ & OpenCL & 90,3 & 11,1 & 144,4 \\
+        \bottomrule
+    \end{tabular}
+\end{table}
+
+En las capturas de Android, CPU tardó 20,3 ms menos con el kernel
+$5\times5$ y 33,4 ms menos con el kernel $71\times71$. OpenCL también
+registró mayor RAM en ambos ajustes, como se observa en la
+figura~\ref{fig:benchmark-android}.
+
+\begin{figure}[tbp]
+    \centering
+    \includegraphics[width=\linewidth]{graficas/benchmark-android.pdf}
+    \caption{FPS de procesamiento y RAM residente por modo y tamaño efectivo
+    del kernel gaussiano en Android. Cada barra representa una lectura visible
+    en las capturas de la vista dual.}
+    \label{fig:benchmark-android}
+\end{figure}
+
+\subsection{Alcance de la comparación}
+
+Las lecturas disponibles muestran una ventaja de OpenCL en las pruebas de
+escritorio y una ventaja de CPU en las del teléfono. El cronómetro incluye
+el coste de las transferencias y la paleta que se calcula en CPU. Las muestras
+no permiten aislar el efecto de cada operación ni estimar la variabilidad entre
+fotogramas. Para estimar un promedio por modo y ajuste se necesitarían
+varias lecturas con la misma secuencia y resolución.

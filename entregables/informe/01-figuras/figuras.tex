@@ -1,0 +1,42 @@
+% Cargar graphicx en el preámbulo e incluir este archivo desde el documento principal.
+\begin{figure}[tbp]
+    \centering
+    \includegraphics[width=\linewidth]{figuras/flujo-termico.pdf}
+    \caption{Procesamiento compartido del filtro térmico. El gris suavizado
+    alimenta el realce de intensidad y la detección de bordes. Ambas ramas se
+    combinan al asignar la paleta de falso color y oscurecer los contornos.}
+    \label{fig:flujo-termico}
+\end{figure}
+
+\begin{figure}[tbp]
+    \centering
+    \includegraphics[width=\linewidth]{figuras/vtk.png}
+    \caption{Visualización de escritorio. El plano inclinado muestra el vídeo
+    térmico como textura en \texttt{cv::viz}. El lienzo muestra el original,
+    las etapas intermedias y los controles.}
+    \label{fig:escritorio-vtk}
+\end{figure}
+
+\begin{figure}[tbp]
+    \centering
+    \includegraphics[width=\linewidth]{figuras/gpu-escritorio.png}
+    \caption{Actividad de GPU del proceso \texttt{vision\_parte1.exe} con el
+    modo OpenCL activo en el lienzo.}
+    \label{fig:gpu-escritorio}
+\end{figure}
+
+\begin{figure}[tbp]
+    \centering
+    \includegraphics[width=\linewidth]{figuras/android-dual.jpg}
+    \caption{Vista dual en Android con OpenCL. El original aparece a la
+    izquierda y el térmico a la derecha. Arriba se muestran las métricas de
+    procesamiento.}
+    \label{fig:android-dual}
+\end{figure}
+
+\begin{figure}[tbp]
+    \centering
+    \includegraphics[width=\linewidth]{figuras/android-sobel.jpg}
+    \caption{Vista intermedia de Sobel en Android con los controles visibles.}
+    \label{fig:android-sobel}
+\end{figure}
