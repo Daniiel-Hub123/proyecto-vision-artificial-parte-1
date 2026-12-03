@@ -1,0 +1,484 @@
+\documentclass[11pt,a4paper]{article}
+
+\usepackage[utf8]{inputenc}
+\usepackage[T1]{fontenc}
+\usepackage[english]{babel}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{subcaption}
+\usepackage{booktabs}
+\usepackage{array}
+\usepackage{tabularx}
+\usepackage{float}
+\usepackage[table]{xcolor}
+\usepackage[top=2.1cm, bottom=2.1cm, left=2.0cm, right=2.0cm, headheight=14pt]{geometry}
+\usepackage{fancyhdr}
+\usepackage{enumitem}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta, positioning, shapes.geometric}
+\usepackage{hyperref}
+
+\definecolor{upsblue}{RGB}{0,51,102}
+\definecolor{upsorange}{RGB}{217,95,2}
+\definecolor{upslight}{RGB}{240,245,250}
+\definecolor{upsborder}{RGB}{180,198,218}
+\definecolor{codebg}{RGB}{248,249,250}
+
+\hypersetup{
+    colorlinks=true,
+    linkcolor=upsblue,
+    citecolor=upsblue,
+    urlcolor=upsblue,
+    pdftitle={Real-Time Cross-Platform Thermal Edge Filter with CPU/OpenCL Benchmarking and 3D Rendering},
+    pdfauthor={Xavier Stalin Siguachi Inga, Daniel Santiago Barros Pallango}
+}
+
+\pagestyle{fancy}
+\fancyhf{}
+\fancyhead[L]{\footnotesize\textcolor{upsblue}{\textbf{UPS} --- Computer Vision (Part I)}}
+\fancyhead[R]{\footnotesize\textcolor{upsblue}{Thermal Edge Filter: CPU vs. OpenCL}}
+\fancyfoot[C]{\footnotesize Page \thepage}
+\renewcommand{\headrulewidth}{0.5pt}
+\renewcommand{\footrulewidth}{0.4pt}
+
+\begin{document}
+
+% ============================================================================
+% INSTITUTIONAL HEADER & TITLE
+% ============================================================================
+\thispagestyle{plain}
+\begin{center}
+    {\Large \textbf{\textcolor{upsblue}{UNIVERSIDAD POLIT\'ECNICA SALESIANA}}}\\[0.12cm]
+    {\normalsize \textbf{Cuenca Campus --- Computer Science Engineering}}\\[0.08cm]
+    {\small \textbf{Course:} Computer Vision (Group 9) \quad|\quad \textbf{Instructor:} Ing. Vladimir Robles Bykbaev, PhD.}\\[0.08cm]
+    {\small \textbf{Academic Period:} October 2026 -- February 2027 (Period 69)}
+\end{center}
+
+\noindent\textcolor{upsblue}{\rule{\textwidth}{1.4pt}}
+\vspace{0.18cm}
+
+\begin{center}
+    {\LARGE \textbf{\textcolor{upsblue}{Real-Time Cross-Platform Thermal Edge Visualization with CPU/OpenCL Benchmarking and 3D VTK Rendering}}}\\[0.28cm]
+    {\normalsize \textbf{Authors:} Xavier Stalin Siguachi Inga \quad---\quad Daniel Santiago Barros Pallango}\\[0.08cm]
+    {\small \textbf{Deliverable:} Integrating Project Report --- Part I (Interciclo)}
+\end{center}
+
+\vspace{0.12cm}
+\noindent\textcolor{upsblue}{\rule{\textwidth}{0.8pt}}
+
+\begin{abstract}
+\noindent Real-time video processing slows down quickly when several spatial filters---especially large Gaussian smoothing windows---run sequentially on a traditional CPU. In Part~I of this integrating project, we designed and built a custom \textbf{false-color thermal edge effect} shared across both Windows desktop (with interactive 3D rendering via \texttt{cv::viz} / VTK) and Android (C++ via JNI). Our pipeline combines four core operations covered in class (histogram equalization, Gaussian blur, Sobel edge detection, and morphological dilation) with a custom $3\times 3$ sharpening filter and a three-zone thermal color map with dark edge outlines. Users can toggle live between CPU (\texttt{cv::Mat}) and OpenCL GPU (\texttt{cv::UMat}) execution while tuning kernel sizes and threshold sliders in real time. Measured benchmarks show clear hardware trade-offs: on desktop with an \texttt{NVIDIA GeForce RTX 4070 Laptop GPU}, OpenCL outperforms CPU at every tested Gaussian size, peaking at \texttt{102.34 FPS} ($25\times 25$) and cutting $75\times 75$ latency by \texttt{15.4\%} (\texttt{73.91} vs. \texttt{62.51 FPS}) while keeping RAM steady around \texttt{295--304 MB}. Conversely, on a \texttt{Samsung Galaxy A16} (\texttt{Mali-G57 MC2 r0p1} GPU, $640\times 480$), CPU execution ran faster than OpenCL (\texttt{20.2} vs. \texttt{14.3 FPS} at $5\times 5$; \texttt{17.6} vs. \texttt{11.1 FPS} at $71\times 71$) because of unified mobile memory copies and per-pixel host color mapping.
+\end{abstract}
+
+% ============================================================================
+% 1. INTRODUCTION AND PROBLEM STATEMENT
+% ============================================================================
+\section{Introduction and Problem Statement}
+
+Applying several spatial filters to every incoming webcam or smartphone frame creates a clear computational bottleneck. Operations such as large Gaussian blurs, gradient derivatives, and pixel-by-pixel color effects demand millions of arithmetic operations per second. When running strictly on CPU, widening a smoothing window (for example from $5\times 5$ to $75\times 75$ pixels) lowers frame rates and harms real-time interactivity.
+
+To address this problem in Part~I, the system fulfills four practical requirements:
+\begin{enumerate}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Combined Multi-Stage Filtering:} Integrate four image processing filters studied in class---histogram equalization, Gaussian smoothing, Sobel edges, and morphological dilation---plus an original custom filter and pixel-level artistic effect.
+    \item \textbf{CPU vs. OpenCL Evaluation:} Run the exact same filter logic on both CPU (\texttt{cv::Mat}) and OpenCL GPU (\texttt{cv::UMat}), measuring frame time (ms), estimated FPS, and memory usage (RAM) under live parameter stress controls.
+    \item \textbf{Interactive 3D Desktop Output:} Project the processed thermal video onto a rotatable 3D plane using VTK (\texttt{cv::viz}) instead of a static 2D output window alone.
+    \item \textbf{Android Deployment:} Port the C++ core to an Android app via JNI with custom OpenCL GPU support, live mode switching, and selectable intermediate filter views.
+\end{enumerate}
+
+% ============================================================================
+% 2. PROPOSED SOLUTION AND SYSTEM ARCHITECTURE
+% ============================================================================
+\section{Proposed Solution and System Architecture}
+
+Instead of maintaining two separate codebases, we placed the shared processing logic in a single C++ header (\texttt{include/FiltroTermico.hpp}). Because its main filtering function (\texttt{aplicarFiltros}) is templated over the image type, the same code compiles cleanly for both CPU matrices (\texttt{cv::Mat}) and OpenCL GPU buffers (\texttt{cv::UMat}) \cite{bradski2000opencv,stone2010opencl}.
+
+Figure~\ref{fig:architecture} shows the complete flow from camera input to output visualization:
+\begin{itemize}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Preparation and Noise Control:} Color frames convert to grayscale and pass through histogram equalization and Gaussian blur.
+    \item \textbf{Two Parallel Branches:} After Gaussian blur, one branch extracts and thickens contours (Sobel + cross dilation), while a second branch sharpens local brightness using our custom $3\times 3$ kernel.
+    \item \textbf{Thermal Fusion and Display:} Both branches combine into a false-color thermal image with dark edge outlines, displayed either inside the desktop 3D VTK window (plus a $2\times 4$ comparison grid) or on the Android screen.
+\end{itemize}
+
+\begin{figure}[H]
+\centering
+\resizebox{\textwidth}{!}{%
+\begin{tikzpicture}[
+    font=\sffamily\footnotesize,
+    node distance=0.5cm and 0.52cm,
+    box/.style={
+        rectangle, rounded corners=4pt, draw=upsblue, line width=0.9pt,
+        fill=upslight, align=center, minimum height=1.1cm, minimum width=2.75cm,
+        inner sep=5pt
+    },
+    prep/.style={box, fill=white, draw=black!65},
+    custombox/.style={box, draw=upsorange, line width=1.1pt, fill=orange!8},
+    outbox/.style={box, fill=upsblue!10, draw=upsblue, minimum width=3.3cm},
+    arr/.style={-{Stealth[length=2.3mm]}, thick, color=upsblue!85!black},
+    dasharr/.style={-{Stealth[length=2.3mm]}, thick, dashed, color=upsorange!90!black}
+]
+    % TIER 1
+    \node[prep] (cap) {\textbf{Live Camera Input}\\Desktop Webcam /\\Android Camera ($640{\times}480$)};
+    \node[box, right=of cap] (disp) {\textbf{Mode Switch}\\CPU (\texttt{cv::Mat})\\vs. GPU (\texttt{cv::UMat})};
+    \node[prep, right=of disp] (gray) {\textbf{Prep: Grayscale}\\Weighted BT.601\\Luminance $Y$};
+    \node[box, right=of gray] (eq) {\textbf{1. Equalization}\\Global Contrast\\(\texttt{equalizeHist})};
+    \node[box, right=of eq] (gauss) {\textbf{2. Gaussian Blur}\\Odd Kernel $k_G{\times}k_G$\\(\textit{Workload Slider 1})};
+
+    % TIER 2
+    \node[box, below=0.95cm of cap, xshift=1.3cm] (sobel) {\textbf{3. Sobel Edges}\\X \& Y Derivatives\\Combined Edges};
+    \node[box, right=0.6cm of sobel] (morf) {\textbf{4. Dilation}\\Cross Kernel $k_M{\times}k_M$\\(\textit{Thickness Slider 2})};
+    \node[custombox, below=0.52cm of sobel, xshift=1.75cm] (conv) {\textbf{Custom $3{\times}3$ Kernel $K(a)$}\\Local Contrast Enhancement (\textit{Slider 4})};
+
+    \node[custombox, anchor=west] (term) at ([xshift=0.75cm]morf.east |- sobel.south) {\textbf{Custom Thermal Effect}\\3-Zone Thermal Palette +\\Dark Edges (\textit{Threshold Slider 3})};
+
+    \node[outbox, anchor=west] (desk) at ([xshift=0.75cm, yshift=0.95cm]term.east) {\textbf{Windows Desktop}\\$2{\times}4$ Panel + CSV Export\\3D Tilted Plane (\texttt{cv::viz})};
+    \node[outbox, anchor=west] (andr) at ([xshift=0.75cm, yshift=-0.95cm]term.east) {\textbf{Android App (JNI)}\\8 Selectable Screen Views\\On-Screen ms, FPS \& RAM};
+
+    % Arrows
+    \draw[arr] (cap) -- (disp);
+    \draw[arr] (disp) -- (gray);
+    \draw[arr] (gray) -- (eq);
+    \draw[arr] (eq) -- (gauss);
+    \draw[arr] (gauss.south) -- ++(0,-0.32) -| ([xshift=-0.42cm]sobel.west) -- (sobel.west);
+    \draw[dasharr] (gauss.south) -- ++(0,-0.32) -| ([xshift=-0.42cm]sobel.west) |- (conv.west);
+    \draw[arr] (sobel) -- (morf);
+    \draw[arr] (morf.east) -- ++(0.35,0) |- (term.168);
+    \draw[dasharr] (conv.east) -| ([xshift=-0.35cm]term.west) -- (term.192);
+    \draw[arr] (term.east) -- ++(0.35,0) |- (desk.west);
+    \draw[arr] (term.east) -- ++(0.35,0) |- (andr.west);
+
+    % Telemetry note
+    \node[draw=upsborder, fill=codebg, rounded corners=3pt, below=0.42cm of current bounding box.south, align=center, inner sep=5pt, font=\sffamily\footnotesize] (sync) {
+        \textbf{Benchmark Timing:} Measures pipeline time $\Delta t_{\text{ms}}$ (with OpenCL sync) $\;\longrightarrow\;$ \textbf{Processing FPS} $= 1000/\Delta t_{\text{ms}}$
+    };
+\end{tikzpicture}%
+}
+\caption{Overview of the shared multiplatform system. Solid blue blocks indicate the four standard filters; dashed orange blocks highlight our custom sharpening kernel and thermal edge fusion.}
+\label{fig:architecture}
+\end{figure}
+
+% ============================================================================
+% 3. HOW THE FILTERS AND CUSTOM THERMAL EFFECT WORK (MATH & INTUITION)
+% ============================================================================
+\section{Mathematical Design of the Filters and Custom Thermal Effect}
+
+\subsection{Input Preparation and the Four Base Filters}
+\begin{enumerate}[leftmargin=*, itemsep=3pt]
+    \item \textbf{Grayscale Preparation (Not counted among the 4 filters):} Before filtering, each color pixel converts to a single 0--255 brightness value using standard perceptual weights:
+    \begin{equation}
+        Y = 0.299R + 0.587G + 0.114B
+    \end{equation}
+    Green carries the largest weight because human vision is most sensitive to green light.
+
+    \item \textbf{Base Filter 1 --- Histogram Equalization (\texttt{equalizeHist}):} Redistributes pixel brightness across the full 0--255 spectrum using the normalized cumulative histogram \cite{gonzalez2018digital}:
+    \begin{equation}
+        s_k = \operatorname{round}\!\left(255 \sum_{j=0}^{k} \frac{n_j}{M\cdot N}\right)
+    \end{equation}
+    where $n_j$ is the pixel count at intensity $j$ and $M\cdot N$ is the total pixel count. This stretches contrast in dark or flat indoor scenes, though it can amplify sensor grain.
+
+    \item \textbf{Base Filter 2 --- Gaussian Smoothing (\texttt{GaussianBlur}):} Reduces noise after equalization by replacing each pixel with a weighted average of its neighbors using a 2D bell curve \cite{lindeberg1990scale}:
+    \begin{equation}
+        G(x,y) = \frac{1}{2\pi\sigma^2}\exp\!\left(-\frac{x^2 + y^2}{2\sigma^2}\right)
+    \end{equation}
+    Closer neighbors have greater influence than distant ones. Our helper function forces the window size $k_G$ to be odd ($1$ to $75$), giving us a direct way to raise GPU/CPU load in real time.
+
+    \item \textbf{Base Filter 3 --- Sobel Edge Detection (\texttt{Sobel}):} Finds boundaries where brightness changes sharply horizontally or vertically by convolving the smoothed image with two $3\times 3$ derivative masks \cite{sobel1990isotropic}:
+    \begin{equation}
+        G_x = \begin{bmatrix} -1 & 0 & 1 \\ -2 & 0 & 2 \\ -1 & 0 & 1 \end{bmatrix}, \qquad
+        G_y = \begin{bmatrix} -1 & -2 & -1 \\ 0 & 0 & 0 \\ 1 & 2 & 1 \end{bmatrix}, \qquad
+        E_{\text{Sobel}} = 0.5\,|G_x| + 0.5\,|G_y|
+    \end{equation}
+    We calculate gradients in 16-bit signed format (\texttt{CV\_16S}) before taking absolute values so negative slopes (bright-to-dark transitions) are not truncated to zero.
+
+    \item \textbf{Base Filter 4 --- Morphological Dilation (\texttt{MORPH\_DILATE}):} Thickens detected edges by scanning each pixel's cross-shaped neighborhood and keeping the maximum brightness value \cite{maragos1987morphological}:
+    \begin{equation}
+        (E \oplus B)(x,y) = \max_{(i,j)\in B} E(x - i,\, y - j), \qquad
+        B_{3\times 3} = \begin{bmatrix} 0 & 1 & 0 \\ 1 & 1 & 1 \\ 0 & 1 & 0 \end{bmatrix}
+    \end{equation}
+    The odd window slider $k_M$ ($1$ to $21$) lets the user thicken or thin the contour lines without creating blocky square corners.
+\end{enumerate}
+
+\subsection{Custom Filter Design: Enhancement Kernel and Thermal Edge Mapping}
+Our original visual effect combines three sequential steps tailored for clean thermal aesthetics:
+
+\subsubsection*{Step A: Parametric $3\times 3$ Enhancement Convolution}
+Before coloring, the smoothed grayscale frame passes through \texttt{cv::filter2D} using a custom $3\times 3$ sharpening matrix controlled by parameter $a = \text{level}/32 \in [0, 1]$:
+\begin{equation}
+    K(a) = \begin{bmatrix}
+        0 & -a & 0 \\
+        -a & 1 + 4a & -a \\
+        0 & -a & 0
+    \end{bmatrix}
+\end{equation}
+\textbf{Why this design works:} No matter what slider position the user chooses, the nine entries of $K(a)$ always sum exactly to $1$ ($(1+4a) - 4a = 1$), so overall scene brightness never drifts darker or brighter. At \texttt{level = 0} ($a=0$), no sharpening occurs; at the default \texttt{level = 4} ($a = 0.125$), $K(0.125) = \frac{1}{8}\begin{bmatrix}0&-1&0\\-1&12&-1\\0&-1&0\end{bmatrix}$ crisply highlights facial features and objects before coloring.
+
+\subsubsection*{Step B: Three-Zone False-Color Thermal Mapping}
+Next, each enhanced grayscale value $g \in [0, 255]$ maps to a $(B, G, R)$ color triplet across three smooth linear bands, turning cool shadows blue/cyan and bright zones yellow/red (Figure~\ref{fig:colormap}):
+\begin{equation}
+(B, G, R)(g) =
+\begin{cases}
+(255,\; 3g,\; 0), & 0 \le g \le 85 \quad \text{(Blue $\to$ Cyan)} \\
+(255 - 3(g - 85),\; 255,\; 3(g - 85)), & 85 < g \le 170 \quad \text{(Cyan $\to$ Yellow)} \\
+(0,\; 255 - 3(g - 170),\; 255), & 170 < g \le 255 \quad \text{(Yellow $\to$ Red)}
+\end{cases}
+\end{equation}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.80\textwidth]{figuras_en/thermal-colormap-en.pdf}
+    \caption{Thermal false-color palette curves converting enhanced luminance $g \in [0,255]$ into BGR channels.}
+    \label{fig:colormap}
+\end{figure}
+
+\subsubsection*{Step C: Thresholded Edge Darkening}
+To outline objects cleanly on top of the thermal colors, each pixel reads its dilated edge intensity $e$ and compares it to the threshold slider $\tau$ (default \texttt{70}). Whenever $e > \tau$, the pixel blends linearly toward dark gray $(30, 30, 30)$:
+\begin{equation}
+    w = \frac{e - \tau}{255 - \tau} \quad (\text{if } e > \tau,\text{ else } 0), \qquad
+    C_{\text{out}} = (1 - w)\cdot C_{\text{thermal}} + w \cdot 30
+\end{equation}
+
+\subsection{Dynamic User Controls}
+Table~\ref{tab:params} summarizes the four live sliders available in both the desktop and Android interfaces.
+
+\begin{table}[H]
+\centering
+\caption{Live interactive sliders shared between desktop trackbars and Android controls.}
+\label{tab:params}
+\begin{tabularx}{\textwidth}{@{}llll>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Control} & \textbf{Range} & \textbf{Default} & \textbf{Odd?} & \textbf{Effect on Image and Load} \\
+\midrule
+\texttt{Kernel Gauss} & $1 \dots 75$ & $5$ & Yes & Sets smoothing radius; main control to increase GPU/CPU workload. \\
+\texttt{Kernel Morf} & $1 \dots 21$ & $3$ & Yes & Controls cross dilation size and edge outline thickness. \\
+\texttt{Umbral Borde} & $0 \dots 255$ & $70$ & No & Edge intensity cutoff before dark outline blending begins. \\
+\texttt{Fuerza del realce} & $0 \dots 32$ & $4$ & No & Sets $a = \text{level}/32$ in $K(a)$ ($4 \Rightarrow a=0.125$ sharpening). \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================================
+% 4. CROSS-PLATFORM IMPLEMENTATION
+% ============================================================================
+\section{Desktop and Android Implementation}
+
+\begin{itemize}[leftmargin=*, itemsep=3pt]
+    \item \textbf{Windows Desktop Application (\texttt{OpenCV 5.0.0} + \texttt{VTK 9.6.2}):} Displays a $2\times 4$ control panel (\texttt{Lienzo}) showing live timings, RAM, and intermediate filter stages, plus a separate interactive 3D window (\texttt{cv::viz::Viz3d} + \texttt{WImage3D}) where the thermal frame maps onto a rotatable 3D plane \cite{schroeder2006vtk} (Figure~\ref{fig:vtk}). Key \texttt{O} switches CPU/OpenCL live, and key \texttt{G} logs metrics to \nolinkurl{results/mediciones/benchmark.csv}.
+    \item \textbf{Android Application (\texttt{OpenCV 4.14.0} custom-built with OpenCL + JNI):} Because standard prebuilt OpenCV Android releases disable OpenCL, we cross-compiled OpenCV~4.14.0 with \texttt{-DWITH\_OPENCL=ON} for \texttt{arm64-v8a}. Tested on Xavier's \texttt{Samsung Galaxy A16} ($640\times 480$), device logs confirmed GPU detection: \texttt{OpenCL GPU=Mali-G57 MC2 r0p1 ok=1}. The app provides an 8-view dropdown (\texttt{Dual} plus intermediate steps), a live \texttt{CPU}/\texttt{OPENCL} button, and collapsible sliders.
+\end{itemize}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.94\textwidth]{01-figuras/figuras/vtk.png}
+    \caption{Desktop execution showing the 3D rotatable thermal plane in \texttt{Viz - Termico 3D} (left) alongside the $2\times 4$ \texttt{Lienzo} telemetry panel and sliders (right; OpenCL, \texttt{16.44 ms}, \texttt{60.8 FPS}, \texttt{256.7 MB}).}
+    \label{fig:vtk}
+\end{figure}
+
+% ============================================================================
+% 5. ALL EXPERIMENTAL RESULTS AND BENCHMARKS
+% ============================================================================
+\section{Experimental Results and Performance Analysis}
+
+\subsection{Measurement Protocol}
+Timing measurements record strictly the filtering pipeline plus thermal output generation (synchronized with \texttt{cv::ocl::finish()} in OpenCL mode), excluding camera capture and GUI rendering. \textbf{Estimated FPS} equals $1000/\Delta t_{\text{ms}}$, and \textbf{RAM} reflects the application's resident host memory. Each entry captures a single steady-state snapshot with \texttt{Morf=3}, \texttt{Umbral=70}, and $a=0.125$.
+
+\subsection{Visual Equivalence Between CPU and OpenCL}
+Figure~\ref{fig:cpu-gpu-parity} confirms visually that both backends produce the same thermal edge appearance. A pixel-by-pixel check on a $640\times 480$ reference photo (\texttt{foto.jpg}, tested on an \texttt{RTX 2050} laptop) measured a mean difference below $0.006$ intensity levels per channel.
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.46\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{../../results/mat.png}
+        \caption{CPU output using \texttt{cv::Mat}.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.46\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{../../results/umat.png}
+        \caption{OpenCL output using \texttt{cv::UMat}.}
+    \end{subfigure}
+    \caption{Side-by-side visual equivalence verification between CPU (\texttt{Mat}) and OpenCL GPU (\texttt{UMat}).}
+    \label{fig:cpu-gpu-parity}
+\end{figure}
+
+\subsection{Desktop Quantitative Results and Live GPU Verification}
+Table~\ref{tab:desktop-bench} lists all eight measurements exported to \texttt{benchmark.csv} on a Windows laptop equipped with an \texttt{NVIDIA GeForce RTX 4070 Laptop GPU}, plotted in Figure~\ref{fig:bench-desktop}.
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{5pt}
+\caption{Desktop CPU (\texttt{cv::Mat}) vs. OpenCL (\texttt{cv::UMat}) measurements from \texttt{benchmark.csv} (\texttt{RTX 4070 Laptop GPU}).}
+\label{tab:desktop-bench}
+\begin{tabular}{@{}crrrrrrr@{}}
+\toprule
+\textbf{\shortstack{Gaussian\\Kernel}} & \textbf{\shortstack{CPU\\(ms)}} & \textbf{\shortstack{OpenCL\\(ms)}} & \textbf{\shortstack{CPU\\FPS}} & \textbf{\shortstack{OpenCL\\FPS}} & \textbf{Speedup} & \textbf{\shortstack{CPU RAM\\(MB)}} & \textbf{\shortstack{OpenCL RAM\\(MB)}} \\
+\midrule
+$21\times 21$ & 13.6693 & 11.7543 & 73.16 &  85.08 & $1.16\times$ & 303.344 & 301.910 \\
+$25\times 25$ & 11.2251 &  9.7711 & 89.09 & 102.34 & $1.15\times$ & 259.477 & 295.152 \\
+$51\times 51$ & 12.5091 & 12.0296 & 79.94 &  83.13 & $1.04\times$ & 302.355 & 300.234 \\
+$75\times 75$ & 15.9987 & 13.5298 & 62.51 &  73.91 & $1.18\times$ & 303.766 & 300.781 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{figuras_en/benchmark-desktop-en.pdf}
+    \caption{Desktop throughput (FPS) and resident RAM across Gaussian kernel sizes $21\times 21$ to $75\times 75$.}
+    \label{fig:bench-desktop}
+\end{figure}
+
+OpenCL achieved higher FPS across every tested kernel size, peaking at \texttt{102.34 FPS} ($25\times 25$) and running \texttt{15.4\%} faster under maximum blur load ($75\times 75$: \texttt{13.53 ms} vs. \texttt{16.00 ms}). Resident host RAM stayed stable around \texttt{295--304 MB} after initial OpenCL warm-up (initial CPU run at $25\times 25$: \texttt{259.48 MB} vs. \texttt{295.15 MB}). Figure~\ref{fig:desktop-gpu-proof} proves active GPU offload in Windows Task Manager across both process details (\texttt{11\% GPU}) and hardware performance (\texttt{13\%} 3D engine load on the RTX 4070 with \texttt{8.0 GB} dedicated VRAM).
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{01-figuras/figuras/gpu-escritorio.png}
+        \caption{Task Manager Details: \texttt{11\% GPU} (\texttt{PID 8120}, \texttt{15.69 ms}, \texttt{63.7 FPS}).}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.49\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{../../results/image.png}
+        \caption{Task Manager Performance: \texttt{RTX 4070} at \texttt{13\% 3D} (\texttt{12.64 ms}, \texttt{79.1 FPS}).}
+    \end{subfigure}
+    \caption{Live GPU utilization evidence on Windows desktop running $75\times 75$ Gaussian blur in OpenCL mode.}
+    \label{fig:desktop-gpu-proof}
+\end{figure}
+
+\subsection{Mobile Quantitative Results (Samsung Galaxy A16)}
+Table~\ref{tab:android-bench} and Figure~\ref{fig:bench-android} summarize our live mobile tests on the Galaxy~A16 ($640\times 480$ Dual view). Note that setting the slider to \texttt{70} automatically adjusts to an odd $71\times 71$ kernel. Figure~\ref{fig:android-all} includes all four benchmark screenshots plus the intermediate Sobel view.
+
+\begin{table}[H]
+\centering
+\small
+\setlength{\tabcolsep}{6pt}
+\caption{Mobile CPU vs. OpenCL benchmark on Samsung Galaxy A16 (\texttt{Mali-G57 MC2 r0p1}, $640\times 480$ Dual view).}
+\label{tab:android-bench}
+\begin{tabular}{@{}lrrrrrr@{}}
+\toprule
+\textbf{\shortstack[l]{Effective\\Kernel}} & \textbf{\shortstack{CPU\\(ms)}} & \textbf{\shortstack{OpenCL\\(ms)}} & \textbf{\shortstack{CPU\\FPS}} & \textbf{\shortstack{OpenCL\\FPS}} & \textbf{\shortstack{CPU RAM\\(MB)}} & \textbf{\shortstack{OpenCL RAM\\(MB)}} \\
+\midrule
+$5\times 5$ (Slider=5)   & 49.6 & 69.9 & 20.2 & 14.3 & 123.6 & 125.6 \\
+$71\times 71$ (Slider=70) & 56.9 & 90.3 & 17.6 & 11.1 & 129.3 & 144.4 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[H]
+    \centering
+    \includegraphics[width=0.88\textwidth]{figuras_en/benchmark-android-en.pdf}
+    \caption{Mobile FPS and resident RAM measurements on Samsung Galaxy A16 (\texttt{Mali-G57 MC2 r0p1}).}
+    \label{fig:bench-android}
+\end{figure}
+
+\begin{figure}[H]
+    \centering
+    \begin{subfigure}[b]{0.45\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{../../results/movil-cpu-gauss5.jpeg}
+        \caption{CPU, Gauss 5: \texttt{49.6 ms} (\texttt{20.2 FPS}), \texttt{123.6 MB}.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.45\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{01-figuras/figuras/android-dual.jpg}
+        \caption{OpenCL, Gauss 5: \texttt{69.9 ms} (\texttt{14.3 FPS}), \texttt{125.6 MB}.}
+    \end{subfigure}\\[0.18cm]
+    \begin{subfigure}[b]{0.45\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{../../results/movil-cpu-gauss70.jpeg}
+        \caption{CPU, Gauss 70: \texttt{56.9 ms} (\texttt{17.6 FPS}), \texttt{129.3 MB}.}
+    \end{subfigure}
+    \hfill
+    \begin{subfigure}[b]{0.45\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{../../results/movil-opencl-gauss70.jpeg}
+        \caption{OpenCL, Gauss 70: \texttt{90.3 ms} (\texttt{11.1 FPS}), \texttt{144.4 MB}.}
+    \end{subfigure}\\[0.18cm]
+    \begin{subfigure}[b]{0.48\textwidth}
+        \centering
+        \includegraphics[width=\textwidth]{01-figuras/figuras/android-sobel.jpg}
+        \caption{Intermediate \texttt{3. SOBEL} view mode (\texttt{67.2 ms}, \texttt{14.9 FPS}, \texttt{145.2 MB}).}
+    \end{subfigure}
+    \caption{Complete mobile visual evidence captured on Xavier's Samsung Galaxy A16 across CPU/OpenCL modes, Gaussian loads, and intermediate step inspection.}
+    \label{fig:android-all}
+\end{figure}
+
+\subsection{Why Desktop OpenCL Sped Up While Mobile CPU Led}
+Measuring empirically instead of guessing revealed an important real-world difference between desktop and mobile GPUs:
+\begin{enumerate}[leftmargin=*, itemsep=2pt]
+    \item \textbf{Dedicated VRAM vs. Shared Mobile Memory:} The desktop RTX 4070 uses thousands of cores and fast dedicated VRAM (\texttt{8.0 GB}), easily accelerating heavy $75\times 75$ blurs. The Mali-G57 MC2 has only two shader cores sharing main RAM with the phone CPU.
+    \item \textbf{Synchronization and Buffer Copies:} Because our custom thermal palette runs pixel-by-pixel on the CPU, OpenCL must sync back to host memory every frame. On mobile, our captured tests also downloaded intermediate OpenCL buffers on each frame (later reduced in code), adding extra transfer delay and RAM (\texttt{144.4} vs. \texttt{129.3 MB}).
+    \item \textbf{Small Frame Size vs. Fast Mobile CPU:} At $640\times 480$ ($307{,}200$ pixels), OpenCV's optimized ARM64 CPU code completes convolutions directly in CPU cache faster than queuing multiple small OpenCL kernels.
+\end{enumerate}
+
+% ============================================================================
+% 6. CONCLUSIONS
+% ============================================================================
+\section{Conclusions}
+\begin{enumerate}[leftmargin=*, itemsep=1pt]
+    \item A single templated C++ core (\texttt{FiltroTermico.hpp}) successfully ran the four standard course filters plus our custom thermal-edge shader on both Windows (with interactive 3D VTK rendering) and Android (\texttt{Mali-G57} OpenCL support).
+    \item The custom $3\times 3$ kernel $K(a)$ sharpens thermal features while preserving balanced brightness because its weights sum strictly to $1$, and the three-zone BGR map paired with thresholded dark contours gives clear, visually consistent edges on both CPU and OpenCL.
+    \item Empirical benchmarks prove that OpenCL acceleration depends strongly on hardware architecture: on a discrete desktop GPU (\texttt{RTX 4070}), OpenCL improved speed across all kernels (up to \texttt{102.34 FPS} and \texttt{15.4\%} faster at $75\times 75$), whereas on a $640\times 480$ smartphone stream, CPU execution led (\texttt{20.2} vs. \texttt{14.3 FPS}) due to unified-memory transfer and synchronization overhead.
+\end{enumerate}
+
+% ============================================================================
+% 7. ATTRIBUTION OF CLASS EXAMPLES, EXTERNAL CODE & AI
+% ============================================================================
+\section{Attribution of Course Examples, External SDKs, and AI Assistance}
+
+\begin{table}[H]
+\centering
+\footnotesize
+\caption{Sources referenced, third-party dependencies, and AI-assisted project components.}
+\label{tab:attribution}
+\begin{tabularx}{\textwidth}{@{}>{\raggedright\arraybackslash}p{3.2cm}>{\raggedright\arraybackslash}p{5.5cm}>{\raggedright\arraybackslash}X@{}}
+\toprule
+\textbf{Category} & \textbf{Reference / File} & \textbf{Role in Project} \\
+\midrule
+\textbf{Course Examples (Unit~1 \& Unit~2)} &
+\nolinkurl{Unidad1/Ejemplo-2}, \nolinkurl{Ejemplo-3}; \nolinkurl{Unidad2/Ejemplo-4}, \nolinkurl{Ejemplo-5}, \nolinkurl{Ejemplo-6}, \nolinkurl{Ejemplo-7}, \nolinkurl{Ejemplo-9} &
+Provided the capture loop structure, trackbars, the four base filters, and Sobel/cross-morphology settings. \\
+\textbf{External Libraries} &
+OpenCV~5.0.0 \cite{bradski2000opencv}, custom OpenCV~4.14.0-Android (\texttt{WITH\_OPENCL=ON}), VTK~9.6.2 \cite{schroeder2006vtk}, OpenCL driver \cite{stone2010opencl} &
+CPU/GPU matrices (\texttt{Mat}/\texttt{UMat}), 3D plane rendering (\texttt{cv::viz}), and mobile GPU acceleration support. \\
+\textbf{Generative AI (\texttt{\#Generado con IA})} &
+Tagged helpers in \texttt{Principal.cpp}, \texttt{VentanaVizWindows.cpp}, \texttt{native.cpp}, \texttt{MainActivity.java}, and LaTeX formatting &
+Odd-kernel clamp (\texttt{tamanoImpar}), performance/RAM telemetry overlays, non-blocking Windows VTK loop, Android JNI/OpenCL UI bridge, and structured LaTeX report drafting. \\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+% ============================================================================
+% REFERENCES
+% ============================================================================
+\small
+\begin{thebibliography}{9}
+\setlength{\itemsep}{2pt}
+
+\bibitem{gonzalez2018digital}
+R.~C. Gonzalez and R.~E. Woods, \emph{Digital Image Processing}, 4th~ed.\hskip 1em plus 0.5em minus 0.4em\relax New York, NY, USA: Pearson, 2018, ISBN 978-0133356724.
+
+\bibitem{lindeberg1990scale}
+T.~Lindeberg, ``Scale-space for discrete signals,'' \emph{IEEE Transactions on Pattern Analysis and Machine Intelligence}, vol.~12, no.~3, pp. 234--254, Mar. 1990.
+
+\bibitem{sobel1990isotropic}
+I.~Sobel and G.~M. Feldman, ``An isotropic $3\times 3$ image gradient operator,'' in \emph{Machine Vision for Three-Dimensional Scenes}, H.~Freeman, Ed.\hskip 1em plus 0.5em minus 0.4em\relax Academic Press, 1990 (originally presented at Stanford Artificial Intelligence Laboratory, 1968).
+
+\bibitem{maragos1987morphological}
+P.~Maragos and R.~W. Schafer, ``Morphological filters---{Part I}: Their set-theoretic analysis and relations to linear shift-invariant filters,'' \emph{IEEE Transactions on Acoustics, Speech, and Signal Processing}, vol.~35, no.~8, pp. 1153--1169, Aug. 1987, doi: 10.1109/TASSP.1987.1165259.
+
+\bibitem{bradski2000opencv}
+G.~Bradski, ``The {OpenCV} {L}ibrary,'' \emph{Dr. Dobb's Journal of Software Tools}, vol.~25, no.~11, pp. 120--125, Nov. 2000.
+
+\bibitem{schroeder2006vtk}
+W.~Schroeder, K.~Martin, and B.~Lorensen, \emph{The Visualization Toolkit: An Object-Oriented Approach to 3D Graphics}, 4th~ed.\hskip 1em plus 0.5em minus 0.4em\relax Kitware, Inc., 2006, ISBN 978-1930934191.
+
+\bibitem{stone2010opencl}
+J.~E. Stone, D.~Gohara, and G.~Shi, ``{OpenCL}: A parallel programming standard for heterogeneous computing systems,'' \emph{Computing in Science \& Engineering}, vol.~12, no.~3, pp. 66--73, May/Jun. 2010.
+
+\end{thebibliography}
+
+\end{document}
