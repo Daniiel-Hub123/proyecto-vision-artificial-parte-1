@@ -1,97 +1,70 @@
-# Proyecto Interciclo - Visión Artificial
+# Proyecto Interciclo · Visión Artificial
 
-Proyecto integrador de interciclo: efecto visual propio en vídeo con OpenCV y C++.
+Entrega final de la Parte I del proyecto integrador de Visión Artificial de la Universidad Politécnica Salesiana, sede Cuenca, Grupo 9. La aplicación aplica un filtro térmico de falso color en tiempo real a la cámara en Windows y Android con C++ y OpenCV. Los colores representan la intensidad de la imagen y los contornos destacan los bordes.
 
 ## Integrantes
 
 - Daniel Santiago Barros Pallango
-- Xavier Siguachi
+- Xavier Stalin Siguachi Inga
 
-## Base académica
+## Entrega final
 
-El procesamiento se desarrollará a partir de los códigos de ejemplo de las carpetas Unidad 1 y Unidad 2 de la asignatura. Cada adaptación debe identificar su origen y ser comprendida por ambos integrantes.
+- [Informe final en inglés (PDF)](entregables/informe/informe_parte1_en_revisado.pdf)
+- [Proyecto LaTeX para importar en Overleaf (ZIP)](entregables/informe/Informe_Interciclo_Overleaf.zip)
+- [Paquete de entrega con el informe y el video de demostración en inglés (ZIP)](entregables/Proyecto_Interciclo_Entrega_Final.zip). En la copia local, el video también está en `entregables/video/Interciclo-video-final.mp4`.
+- [Mediciones de escritorio (CSV)](results/mediciones/benchmark.csv) y [capturas de las pruebas](results/).
 
-La guía del proyecto permanece en la carpeta superior. Este repositorio contiene los archivos del Proyecto Interciclo.
+## Implementación
 
-## Estructura
+El [filtro compartido](include/FiltroTermico.hpp) convierte cada fotograma a gris, ecualiza el histograma y aplica suavizado gaussiano. Sobel y la dilatación en cruz producen el mapa de bordes. Un kernel de realce de 3 × 3 y una paleta de falso color generan el efecto. El mapa de bordes oscurece los contornos.
 
-- src/: implementación C++.
-- include/: cabeceras del proyecto.
-- docs/: diseño del efecto, explicación matemática, referencias e informe.
-- assets/: recursos pequeños de prueba que puedan compartirse.
-- results/: resultados seleccionados y comparaciones de rendimiento.
+- **Windows.** El lienzo muestra las etapas intermedias y los controles. `cv::viz` y VTK muestran el efecto como una textura dinámica sobre un plano 3D interactivo. El [código de escritorio](src/) contiene el procesamiento y la visualización.
+- **Android.** La [aplicación móvil](android/) usa Android NDK y JNI para invocar el filtro compartido. Muestra la cámara y el efecto lado a lado, y permite seleccionar etapas intermedias desde la interfaz.
+- **CPU y OpenCL.** Las dos aplicaciones permiten ajustar el filtro y alternar entre `cv::Mat` y `cv::UMat` cuando OpenCL está disponible. La coloración final se ejecuta en CPU en ambos modos.
 
-## Orden de desarrollo
+## Resultados
 
-1. Definir el efecto artístico propio y sus etapas.
-2. Capturar vídeo y visualizar original y escala de grises con cv::Mat.
-3. Probar e integrar al menos cuatro filtros vistos en clase y el filtro propio.
-4. Incorporar controles y visualización de pasos intermedios.
-5. Implementar el procesamiento equivalente con cv::UMat y OpenCL.
-6. Medir tiempos, FPS y memoria en CPU y OpenCL.
-7. Integrar la salida de escritorio en una escena 3D con cv::viz/VTK.
-8. Adaptar el procesamiento a Android con C++/JNI.
-9. Preparar el informe y el vídeo explicativo en inglés.
+En el benchmark de escritorio con una RTX 4070 Laptop GPU y un kernel gaussiano de 75 × 75, el tiempo de procesamiento pasó de 16,00 ms con CPU a 13,53 ms con OpenCL. En el Galaxy A16, la CPU fue más rápida en los dos ajustes medidos. Con el kernel de 71 × 71, se registraron 56,9 ms con CPU y 90,3 ms con OpenCL. El informe reúne las tablas, las gráficas y las condiciones de las pruebas. Los FPS se calculan a partir del tiempo de procesamiento por fotograma y la RAM corresponde a la memoria residente del proceso.
 
-La firma de forma y Fourier corresponden a la Parte II.
+## Ejecutar en Windows
 
-## Estado inicial
-
-Primer avance implementado: captura de cámara y conversión manual a gris ponderado, basado en el Ejemplo 2 de Unidad 1. Compilación, visualización y cierre con ESC comprobados en el equipo de Daniel; Xavier también registró una prueba satisfactoria de cámara, gris y ESC.
-
-Las instrucciones de compilación, explicación del código y pruebas están en [Inicio: cámara y gris](docs/02-inicio-camara-gris.md).
-
-La propuesta de efecto, repartición entre Daniel y Xavier y alcance del primer avance están en [el plan inicial](docs/01-plan-inicial.md).
-
-## Avance actual
-
-Captura de cámara, conversión a gris y cuatro filtros base: ecualización, Gaussiano, Sobel X/Y y dilatación en cruz. El efecto propio realza el gris suavizado con un kernel de 3 × 3 aplicado mediante `filter2D` y asigna una paleta de falso color térmico. La dilatación de Sobel aporta los contornos.
-
-El lienzo reúne los controles, las vistas intermedias y las mediciones de tiempo, FPS de procesamiento y RAM. **O** alterna entre `Mat` y `UMat` si OpenCV detecta una GPU compatible. **G** guarda el dato del fotograma actual en el [CSV del benchmark](results/mediciones/benchmark.csv).
-
-En escritorio, `cv::viz` muestra el resultado térmico como textura dinámica sobre un plano 3D interactivo. El siguiente avance es la integración Android con C++ y JNI.
-
-Consultar [Ecualización y Gaussiano](docs/03-ecualizacion-gaussiano.md), [Sobel y morfología](docs/04-sobel-morfologia.md), [Filtro térmico](docs/05-filtro-termico.md), [CPU y OpenCL](docs/07-cpu-opencl.md) y [Visualización 3D](docs/08-visualizacion-vtk.md).
-
-## Próximos entregables
-
-- `android/`: futura aplicación móvil; aún sin implementar.
-- `entregables/informe/`: informe final, matemática, diagrama y referencias.
-- `entregables/video/`: guion y material del vídeo en inglés.
-- `results/mediciones/`: CSV de tiempos, FPS de procesamiento y RAM para el informe.
-
-La carpeta local se llama `Proyecto Interciclo`. El nombre del repositorio remoto y el ejecutable `vision_parte1` se conservan para mantener las instrucciones de ejecución existentes.
-
-## Comandos rápidos
-
-Desde la carpeta del proyecto:
+Instala Make, CMake y Ninja y agrégalos al `PATH`. El Makefile usa por defecto el compilador UCRT64 de MSYS2 y OpenCV 5 en `C:/msys64/ucrt64`. Para la vista 3D, la instalación de OpenCV debe incluir `cv::viz` con VTK.
 
 ```powershell
 make
 make run
 ```
 
-`make` configura y compila; `make run` compila primero y luego abre la aplicación. ESC cierra el lienzo. Se requieren Make, CMake y Ninja en el PATH.
+`make run` compila y abre la aplicación. Desde el lienzo, **O** alterna CPU y OpenCL, **G** registra la lectura del fotograma actual en el CSV y **Esc** cierra el lienzo. En la ventana térmica 3D, arrastra para girar el plano y usa la rueda del ratón para acercar o alejar.
 
-El Makefile usa `CMakeLists.txt` para compilar. La salida se guarda en `build-make-ninja/`, ignorada por Git.
-
-En Windows se usa por defecto OpenCV 5 y el compilador de MSYS2 UCRT64 instalados en `C:/msys64/ucrt64`. Para otro equipo se pueden cambiar las rutas sin editar el archivo:
+Si MSYS2 está en otro directorio, pasa la ruta con `OPENCV_ROOT`. Se puede configurar `OPENCV_DIR` para una instalación diferente de OpenCV y `CMAKE` para indicar la ruta al ejecutable de CMake. Al cambiar de compilador o de instalación de OpenCV, usa otra carpeta con `BUILD_DIR`.
 
 ```powershell
-make OPENCV_ROOT=D:/msys64/ucrt64
 make run OPENCV_ROOT=D:/msys64/ucrt64
 ```
 
-El Makefile busca `cmake` en el PATH. Si CMake está instalado en otra ruta y la terminal no lo encuentra, se puede indicar con `make run 'CMAKE=D:/Herramientas/CMake/bin/cmake.exe'`. También se pueden ajustar `OPENCV_DIR`, `BUILD_DIR` y `APP`, o pasar opciones con `CMAKE_ARGS`. Si se cambia de compilador o instalación de OpenCV, usar una carpeta nueva con `BUILD_DIR` para evitar reutilizar la caché anterior. Se usa Ninja para evitar el problema detectado con MinGW Make y los acentos de la ruta del proyecto.
-
-Validación del Makefile: compilación completa correcta y comprobación de los comandos de `make run` mediante `make -n run`; no se realizó una nueva prueba de cámara en este ajuste.
-
-## Visualización de desarrollo
-
-El lienzo muestra Original, Gris y Ecualizada arriba, y Gaussiano, Sobel y Morfología abajo. Con `cv::viz`, el térmico aparece en la ventana **Termico 3D**. Arrastra con el ratón para girar la vista y usa la rueda para acercar o alejar. Los trackbars y las teclas **O**, **G** y **Esc** se manejan desde el lienzo.
-
-Si la instalación de OpenCV no incluye `cv::viz`, el lienzo muestra el térmico en 2D. Para repetir el benchmark en 2D, ejecuta:
+Para ejecutar la aplicación en 2D, desactiva `cv::viz` en una carpeta de compilación independiente.
 
 ```powershell
 make run BUILD_DIR=build-sin-viz CMAKE_ARGS=-DVISION_CON_VIZ=OFF
 ```
+
+## Compilar para Android
+
+1. Copia [`android/local.properties.example`](android/local.properties.example) a `android/local.properties` y configura `sdk.dir` y `opencv.sdk` con las rutas del SDK de Android y el SDK de OpenCV Android.
+2. Abre `android/` en Android Studio y ejecuta la aplicación en un dispositivo. También puedes generar el APK de depuración desde PowerShell.
+
+   ```powershell
+   cd android
+   .\gradlew.bat :app:assembleDebug
+   ```
+
+Para usar OpenCL, el SDK de OpenCV Android debe tener `WITH_OPENCL=ON` y el dispositivo debe exponer `libOpenCL.so`. La [documentación de Android](docs/09-android-jni.md) describe la configuración, los controles y las pruebas realizadas en el Galaxy A16.
+
+## Documentación técnica
+
+- [Ecualización y suavizado gaussiano](docs/03-ecualizacion-gaussiano.md)
+- [Sobel y morfología](docs/04-sobel-morfologia.md)
+- [Diseño del filtro térmico](docs/05-filtro-termico.md)
+- [Rutas CPU y OpenCL](docs/07-cpu-opencl.md)
+- [Visualización 3D con VTK](docs/08-visualizacion-vtk.md)
