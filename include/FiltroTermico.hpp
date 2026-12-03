@@ -38,7 +38,10 @@ inline void aplicarFiltros(const Imagen &frame, Imagen &gris, Imagen &ecualizada
 
   // Los cuatro vecinos pesan -a y el centro compensa para sumar 1.
   float pesos[3][3] = {
-      {0.0f, -a, 0.0f}, {-a, 1.0f + 4.0f * a, -a}, {0.0f, -a, 0.0f}};
+      {0.0f,       -a,        0.0f},
+      {  -a, 1.0f + 4.0f * a,   -a},
+      {0.0f,       -a,        0.0f},
+  };
   cv::Mat kernel(3, 3, CV_32F, pesos);
 
   // Aplica el kernel al gris suavizado. El -1 conserva los 8 bits de entrada.

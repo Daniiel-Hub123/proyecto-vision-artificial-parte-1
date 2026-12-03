@@ -1,4 +1,5 @@
 #include "FiltroTermico.hpp"
+#include <algorithm>
 #include <chrono> // Medicion de tiempo
 #include <cstdlib>
 #include <fstream> //Exportar CSV
@@ -32,31 +33,39 @@ void prepararEventosViz();
 #endif
 
 // #Generado con IA: obtiene la memoria RAM usada por el programa en MB
-double obtenerRamMB() {
+double obtenerRamMB()
+{
 #ifdef _WIN32
   PROCESS_MEMORY_COUNTERS info;
-  if (GetProcessMemoryInfo(GetCurrentProcess(), &info, sizeof(info))) {
+  if (GetProcessMemoryInfo(GetCurrentProcess(), &info, sizeof(info)))
+  {
     return info.WorkingSetSize / (1024.0 * 1024.0);
   }
 #endif
   return 0.0;
 }
 
-int main(int argc, char *argv[]) {
+int main(int argc, char *argv[])
+{
   bool openCLDisponible = false;
-  if (ocl::haveOpenCL()) {
+  if (ocl::haveOpenCL())
+  {
     ocl::setUseOpenCL(true);
-    if (ocl::useOpenCL()) {
+    if (ocl::useOpenCL())
+    {
       int tipoDispositivo = ocl::Device::getDefault().type();
       // Comprueba la marca de GPU entre las opciones del dispositivo.
       openCLDisponible = (tipoDispositivo & ocl::Device::TYPE_GPU) != 0;
     }
   }
 
-  if (openCLDisponible) {
+  if (openCLDisponible)
+  {
     cout << "GPU OpenCL: " << ocl::Device::getDefault().name() << endl;
     cout << "Presiona O en el lienzo para alternar entre CPU y OpenCL." << endl;
-  } else {
+  }
+  else
+  {
     cout << "OpenCL sin GPU disponible. Se usara CPU." << endl;
   }
   ocl::setUseOpenCL(false);
@@ -65,13 +74,17 @@ int main(int argc, char *argv[]) {
   // 0 identifica la camara predeterminada; si se pasa ruta por argumento usa
   // video.
   VideoCapture video;
-  if (argc > 1) {
+  if (argc > 1)
+  {
     video.open(argv[1]);
-  } else {
+  }
+  else
+  {
     video.open(0);
   }
 
-  if (!video.isOpened()) {
+  if (!video.isOpened())
+  {
     cerr << "Error: no se pudo abrir la camara." << endl;
     return 1;
   }
@@ -80,7 +93,9 @@ int main(int argc, char *argv[]) {
   Mat bordesSobel, bordesMorf, realzada;
   UMat frameCL, grisCL, ecualizadaCL, suavizadaCL;
   UMat bordesSobelCL, bordesMorfCL, realzadaCL;
-  Mat lienzo, vistaBgr;
+  Mat lienzo, vistaBgr, comparacion;
+  const char *ventanaComparacion = "Original | Termico";
+  bool mostrarComparacion = true;
   int resultado = 0;
 
 #ifdef VISION_CON_VIZ
@@ -101,6 +116,7 @@ int main(int argc, char *argv[]) {
 #endif
 
   namedWindow("Lienzo", WINDOW_NORMAL);
+  namedWindow(ventanaComparacion, WINDOW_NORMAL | WINDOW_KEEPRATIO);
 
   // La posicion de cada control se lee dentro del bucle.
   createTrackbar("Kernel Gauss", "Lienzo", nullptr, 75);
@@ -112,20 +128,24 @@ int main(int argc, char *argv[]) {
   createTrackbar("Fuerza del realce", "Lienzo", nullptr, 32);
   setTrackbarPos("Fuerza del realce", "Lienzo", 4);
 
-  cout << "Teclas: O = CPU/OpenCL | G = Guardar medicion CSV | ESC = Salir."
+  cout << "Teclas: C = Mostrar/ocultar comparacion | O = CPU/OpenCL | "
+          "G = Guardar medicion CSV | ESC = Salir."
        << endl;
 
-  while (true) {
+  while (true)
+  {
     video >> frame;
 
     // Si es un archivo de video y termina, reinicia desde el inicio.
-    if (frame.empty() && argc > 1) {
+    if (frame.empty() && argc > 1)
+    {
       video.set(CAP_PROP_POS_FRAMES, 0);
       video >> frame;
     }
 
     // Comprobar antes de consultar o modificar los pixeles.
-    if (frame.empty()) {
+    if (frame.empty())
+    {
       cerr << "Error: no se pudo leer un fotograma de la camara." << endl;
       resultado = 1;
       break;
@@ -140,7 +160,8 @@ int main(int argc, char *argv[]) {
     // Medir solo procesamiento
     auto inicio = chrono::high_resolution_clock::now();
 
-    if (modoOpenCL) {
+    if (modoOpenCL)
+    {
       frame.copyTo(frameCL);
       aplicarFiltros(frameCL, grisCL, ecualizadaCL, suavizadaCL, bordesSobelCL,
                      bordesMorfCL, realzadaCL, kGauss, kMorf, fuerzaRealce);
@@ -152,13 +173,16 @@ int main(int argc, char *argv[]) {
       bordesSobelCL.copyTo(bordesSobel);
       bordesMorfCL.copyTo(bordesMorf);
       realzadaCL.copyTo(realzada);
-    } else {
+    }
+    else
+    {
       aplicarFiltros(frame, gris, ecualizada, suavizada, bordesSobel,
                      bordesMorf, realzada, kGauss, kMorf, fuerzaRealce);
     }
     Mat termico = aplicarTermico(realzada, bordesMorf, umbralBorde);
 
-    if (modoOpenCL) {
+    if (modoOpenCL)
+    {
       ocl::finish(); // #Generado con IA: asegura fin de tareas GPU antes de
                      // parar reloj
     }
@@ -170,7 +194,8 @@ int main(int argc, char *argv[]) {
     int ancho = frame.cols;
     int alto = frame.rows;
     int margen = ancho / 2;
-    if (lienzo.rows != 2 * alto || lienzo.cols != 4 * ancho) {
+    if (lienzo.rows != 2 * alto || lienzo.cols != 4 * ancho)
+    {
       lienzo = Mat::zeros(Size(4 * ancho, 2 * alto), CV_8UC3);
     }
 
@@ -232,11 +257,25 @@ int main(int argc, char *argv[]) {
 
     imshow("Lienzo", lienzo);
 
+    if (mostrarComparacion)
+    {
+      bool primeraImagen = comparacion.empty();
+      hconcat(frame, termico, comparacion);
+      if (primeraImagen)
+      {
+        int anchoVentana = std::min(comparacion.cols, 1200);
+        resizeWindow(ventanaComparacion, anchoVentana,
+                     comparacion.rows * anchoVentana / comparacion.cols);
+      }
+      imshow(ventanaComparacion, comparacion);
+    }
+
 #ifdef VISION_CON_VIZ
     if (!tamanoTextura.empty() && escena.wasStopped())
       break;
 
-    if (termico.size() != tamanoTextura) {
+    if (termico.size() != tamanoTextura)
+    {
       // El plano conserva la proporcion del video.
       double proporcion = static_cast<double>(ancho) / alto;
       plano = viz::WImage3D(termico, Size2d(proporcion, 1.0));
@@ -245,7 +284,9 @@ int main(int argc, char *argv[]) {
       escena.showWidget("Termico", plano, orientacion);
       escena.resetCamera();
       tamanoTextura = termico.size();
-    } else {
+    }
+    else
+    {
       plano.setImage(termico);
     }
     escena.spinOnce(1, true);
@@ -254,15 +295,37 @@ int main(int argc, char *argv[]) {
 #endif
 
     int tecla = waitKey(23);
-    if (tecla == 27) { // 27 es el codigo de ESC.
+    if (tecla == 27)
+    { // 27 es el codigo de ESC.
       break;
     }
-    if ((tecla == 'o' || tecla == 'O') && openCLDisponible) {
+    if (mostrarComparacion &&
+        getWindowProperty(ventanaComparacion, WND_PROP_VISIBLE) == 0)
+    {
+      mostrarComparacion = false;
+      comparacion.release();
+    }
+    if (tecla == 'c' || tecla == 'C')
+    {
+      if (mostrarComparacion)
+      {
+        destroyWindow(ventanaComparacion);
+        comparacion.release();
+      }
+      else
+      {
+        namedWindow(ventanaComparacion, WINDOW_NORMAL | WINDOW_KEEPRATIO);
+      }
+      mostrarComparacion = !mostrarComparacion;
+    }
+    if ((tecla == 'o' || tecla == 'O') && openCLDisponible)
+    {
       modoOpenCL = !modoOpenCL;
       ocl::setUseOpenCL(modoOpenCL);
     }
     // Guardar medicion en CSV
-    if (tecla == 'g' || tecla == 'G') {
+    if (tecla == 'g' || tecla == 'G')
+    {
       string rutaCsv = "results/mediciones/benchmark.csv";
       ifstream comprobar(rutaCsv);
       bool nuevo =
@@ -270,8 +333,10 @@ int main(int argc, char *argv[]) {
       comprobar.close();
 
       ofstream archivo(rutaCsv, ios::app);
-      if (archivo.is_open()) {
-        if (nuevo) {
+      if (archivo.is_open())
+      {
+        if (nuevo)
+        {
           archivo << "Modo;KernelGauss;KernelMorf;UmbralBorde;FuerzaRealce;"
                      "Tiempo_ms;FPS;RAM_MB\n";
         }

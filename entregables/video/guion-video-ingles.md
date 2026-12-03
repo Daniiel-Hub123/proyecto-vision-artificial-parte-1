@@ -7,11 +7,11 @@ Las indicaciones de pantalla son para la grabación. El texto bajo cada nombre s
 
 ## 0:00–0:25 · Introducción
 
-**En pantalla:** título, nombres y unos segundos de la vista original junto al térmico.
+**En pantalla:** título y nombres. Grabar unos segundos de la ventana **Original | Termico**, con la imagen original completa a la izquierda y el efecto térmico a la derecha. Al terminar la escena, pulsar **C** con la ventana de comparación o el lienzo activos para ocultar la comparación y pasar al diagrama.
 
 **Daniel**
 
-> Hi, I’m Daniel Barros, and this is Xavier Siguachi. For our Computer Vision project, we built a real-time false-color thermal effect for desktop and Android. We use a regular camera. The colors represent image brightness, and the dark outlines help separate objects from the background.
+> Hi, I’m Daniel Barros. My teammate is Xavier Siguachi. For our Computer Vision project, we built a real-time false-color thermal effect for desktop and Android. I’ll start by showing you what it looks like. We use a regular camera. The colors represent image brightness, and the dark outlines help separate objects from the background.
 
 ## 0:25–1:10 · Procesamiento
 
@@ -39,13 +39,15 @@ K(a) =   -a    1 + 4a   -a
 
 ## 1:50–2:40 · Escritorio, OpenCL y VTK
 
-**En pantalla:** girar el plano con el ratón mientras el vídeo sigue en movimiento. En el lienzo, mostrar Gauss en 5 y luego en 75. Con Gauss en 75, alternar CPU y OpenCL con **O**, dejando unos segundos para leer las métricas. Mostrar la actividad de `vision_parte1.exe` en el Administrador de tareas durante OpenCL. Usar las capturas como apoyo visual. [Plano VTK](../../results/vtk.png) · [Actividad de GPU](../../results/detalle.png)
+**En pantalla:** empezar en **Termico 3D** y girar el plano con el ratón mientras el vídeo sigue en movimiento. Luego pasar al **Lienzo** y subir **Kernel Gauss** de 5 a 75. Dejar unos segundos para leer el tiempo en CPU, pulsar **O** para activar OpenCL y mostrar el tiempo con el mismo valor de Gauss. [Plano VTK](../../results/vtk.png)
 
 **Daniel**
 
 > On desktop, VTK displays each processed frame as a texture on a plane in an interactive 3D scene. As I rotate the view, the video keeps playing on that surface.
 >
-> We can increase the Gaussian kernel size to change the workload and switch between CPU and OpenCL. In this mode, OpenCV’s Transparent API can run supported operations on the GPU. The final color mapping still runs on the CPU. Here you can see the processing time and the GPU activity while OpenCL is selected.
+> We can increase the Gaussian kernel size to change the workload and switch between CPU and OpenCL. In OpenCL mode, OpenCV’s Transparent API can run supported operations on the GPU. The final color mapping still runs on the CPU.
+>
+> Here you can compare the processing time per frame in CPU and OpenCL modes using the same Gaussian kernel size.
 
 ## 2:40–3:25 · Android
 
